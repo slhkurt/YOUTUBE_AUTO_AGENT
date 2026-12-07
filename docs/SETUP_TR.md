@@ -1,0 +1,60 @@
+# Kurulum rehberi (Türkçe)
+
+## 1. Vercel
+GitHub deposunu Vercel'e import edin. Framework: Vite. Build: npm run build. Output: dist.
+
+Vercel > Settings > Environment Variables bölümüne şunları ekleyin:
+- APP_ACCESS_PASSWORD: yönetim paneli parolası
+- SESSION_SECRET: en az 32 bayt rastgele gizli değer
+- SUPABASE_URL
+- SUPABASE_SERVICE_ROLE_KEY (yalnızca sunucu tarafında)
+- GEMINI_API_KEY
+- GOOGLE_CLIENT_ID
+- GOOGLE_CLIENT_SECRET
+- GOOGLE_REDIRECT_URI: https://SENIN-VERCEL-DOMAININ/api/youtube/callback
+- TOKEN_ENCRYPTION_SECRET: 32 bayt / 64 hex karakter
+- AUTOMATION_SECRET: farklı bir 32 bayt / 64 hex karakter
+
+Gizli değerleri GitHub deposuna veya sohbete yazmayın. Her anahtar farklı olmalıdır.
+
+## 2. Google Cloud
+Google Cloud projesinde YouTube Data API v3 ve YouTube Analytics API etkinleştirilmelidir. OAuth istemci türü Web application olmalı. Authorized redirect URI, Vercel'deki GOOGLE_REDIRECT_URI ile karakter karakter aynı olmalıdır. OAuth kapsamları YouTube upload, readonly ve analytics erişimidir.
+
+OAuth consent screen test modundaysa yenileme belirteçleri 7 gün sonra geçersizleşebilir. Uzun süreli otomasyon için uygulamanın yayınlama/doğrulama gereksinimlerini Google'ın güncel kurallarına göre tamamlayın.
+
+## 3. Supabase
+Supabase SQL Editor'de supabase/migrations/20261207150000_initial_schema.sql dosyasının içeriğini çalıştırın. Tablolar oluşmadan API otomasyon uç noktaları çalışmaz.
+
+## 4. İlk giriş ve YouTube bağlantısı
+Vercel dağıtımı tamamlandıktan sonra web adresini açın. APP_ACCESS_PASSWORD ile giriş yapın ve YouTube kanalını bağlayın. Önce gizlilik ayarını Liste dışı bırakın.
+
+## 5. Android Termux
+Termux ve Termux:API uygulamalarını aynı kaynaktan yükleyin. Termux'ta:
+    pkg update -y
+    pkg install -y git
+    git clone https://github.com/slhkurt/YOUTUBE_AUTO_AGENT.git
+    cd YOUTUBE_AUTO_AGENT
+    bash scripts/android-install.sh
+
+Ayar klasörünü oluşturun:
+    mkdir -p $HOME/.config/youtube-auto-agent
+    nano $HOME/.config/youtube-auto-agent/.env
+
+Bu dosyaya APP_BASE_URL ve AUTOMATION_SECRET ekleyin. Örnek:
+    APP_BASE_URL=https://SENIN-VERCEL-DOMAININ
+    AUTOMATION_SECRET=VERCELDE_OLUSTURDUGUN_AYNI_DEGER
+    FONT_PATH=/system/fonts/Roboto-Bold.ttf
+
+Dosya izinlerini sınırlandırın:
+    chmod 600 $HOME/.config/youtube-auto-agent/.env
+
+İlk deneme:
+    bash scripts/android-runner.sh
+
+Düzenli çalışma:
+    bash scripts/android-schedule.sh
+
+Log:
+    tail -n 100 $HOME/youtube-auto-agent.log
+
+Android pil ayarlarında Termux ve Termux:API için arka plan/pil kısıtlamalarını kaldırın. Zamanlama yaklaşık 12 saatte bir çalışır; Android üreticisi ve pil yönetimi gecikmeye neden olabilir.
