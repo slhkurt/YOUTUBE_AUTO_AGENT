@@ -42,7 +42,7 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
  const title=(short?(script.short_title||script.title)+" #Shorts":script.title).slice(0,100);
  const description=(short?(script.short_description||script.description):(script.description||"")).slice(0,4800);
  const tags=(script.tags||[]).filter(x=>typeof x==="string").slice(0,20);
- const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
+ const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
  return result.data.id;
 }
 async function main(){
