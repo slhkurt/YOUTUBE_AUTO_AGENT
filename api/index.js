@@ -58,6 +58,21 @@ export default async function handler(req,res){
   if(path==="youtube/status"&&req.method==="GET"){if(!requireSession(req,res))return;const row=await getConnection(supabase());return json(res,200,{connected:Boolean(row),channelTitle:row?.channel_title||null});}
   if(path==="automation/settings"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("*").eq("id",true).single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),db=supabase();if(b.enabled&&(!process.env.AUTOMATION_SECRET||!process.env.GEMINI_API_KEY||!process.env.TOKEN_ENCRYPTION_SECRET))return json(res,400,{ok:false,error:"Otomasyon için API anahtarları eksik"});const patch={enabled:Boolean(b.enabled),visibility:"unlisted",language_mode:["alternating","tr","en"].includes(b.language_mode)?b.language_mode:"alternating",updated_at:new Date().toISOString()};const {data,error}=await db.from("agent_automation_settings").upsert({id:true,...patch}).select("*").single();if(error)throw error;return json(res,200,data);}
+  if(path==="automation/test-script"&&req.method==="POST"){
+   if(!requireAutomation(req,res))return;
+   const b=await getBody(req),db=supabase();
+   const {data:settings,error:se}=await db.from("agent_automation_settings").select("*").eq("id",true).single();
+   if(se)throw se;
+   const language=["tr","en"].includes(b.language)?b.language:(settings.language_mode==="en"?"en":"tr");
+   const topic=String(b.topic||"Yapay zekâ, bilim ve gizem dünyasından şaşırtıcı bir hikâye").slice(0,300);
+   const script=await generateScript(topic,language,settings,[],[]);
+   const spokenText=(script.scenes||[]).map(scene=>scene.narration||"").join(" ");
+   const spokenWords=spokenText.trim().split(/\\s+/).filter(Boolean).length;
+   const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140);
+   const sceneCount=(script.scenes||[]).length;
+   const valid=sceneCount>=20&&spokenWords>=minimumWords;
+   return json(res,200,{ok:true,testOnly:true,uploadAttempted:false,jobCreated:false,valid,topic:script.topic||topic,language,sceneCount,spokenWords,minimumWords,script});
+  }
   if(path==="automation/prepare"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    const db=supabase(),{data:settings,error:se}=await db.from("agent_automation_settings").select("*").eq("id",true).single();
