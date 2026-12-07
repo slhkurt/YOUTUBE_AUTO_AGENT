@@ -24,7 +24,7 @@ async function render(scenes,aspect,language,title,attributions){
  for(let i=0;i<scenes.length;i++){
   const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".wav",image=stem+".jpg",caption=stem+".txt",video=stem+".mp4";
   const narration=safeText(scene.narration);if(!narration)continue;
-  await run("espeak-ng",["-v",language==="tr"?"tr":"en-us","-s",language==="tr"?"158":"165","-w",audio,narration]);
+  await run("espeak",["-v",language==="tr"?"tr":"en-us","-s",language==="tr"?"158":"165","-w",audio,narration]);
   let found=await commonsImage(scene.visual_query||title,image);
   if(!found){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   if(found)attributions.add(found.credit);
