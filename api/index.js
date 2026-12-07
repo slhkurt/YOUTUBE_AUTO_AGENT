@@ -67,7 +67,7 @@ export default async function handler(req,res){
    const topic=String(b.topic||"Yapay zekâ, bilim ve gizem dünyasından şaşırtıcı bir hikâye").slice(0,300);
    const script=await generateScript(topic,language,settings,[],[]);
    const spokenText=(script.scenes||[]).map(scene=>scene.narration||"").join(" ");
-   const spokenWords=spokenText.trim().split(/\\s+/).filter(Boolean).length;
+   const spokenWords=spokenText.trim().split(/\s+/).filter(Boolean).length;
    const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140);
    const sceneCount=(script.scenes||[]).length;
    const valid=sceneCount>=20&&spokenWords>=minimumWords;
