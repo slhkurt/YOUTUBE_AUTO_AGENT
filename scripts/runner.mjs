@@ -52,17 +52,28 @@ async function main(){
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
  const {job,script,accessToken,visibility}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
- const attributions=new Set();const longFile=await render(script.scenes||[], "long",job.language,script.title,attributions);
- const shortScenes=script.short_scenes?.length?script.short_scenes:(script.scenes||[]).slice(0,3);
- const shortFile=await render(shortScenes,"short",job.language,script.title,attributions);
- script.description=(script.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
+ const attributions=new Set();
  try{
-  const longId=await uploadVideo(youtube,longFile,script,visibility,false);
-  const shortId=await uploadVideo(youtube,shortFile,script,visibility,true);
-  try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:longId,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}
-  const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoId:shortId})});
-  if(!done.ok)throw new Error("Yükleme tamamlandı ancak kayıt güncellenemedi");
-  console.log("Liste dışı yüklendi; panelde kullanıcı onayı bekliyor:",longId,shortId);
+  if(data.contentType==="long"){
+   const longFile=await render(script.scenes||[],"long",job.language,script.title,attributions);
+   script.description=(script.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
+   const longId=await uploadVideo(youtube,longFile,script,"unlisted",false);
+   try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:longId,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}
+   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoIds:[]})});
+   if(!done.ok)throw new Error("Uzun video yüklendi ancak kayıt güncellenemedi");
+   console.log("Uzun video liste dışı yüklendi; panelde onay bekliyor:",longId);
+  }else{
+   const items=script.short_videos||[];if(items.length!==4)throw new Error("Shorts üretimi 4 ayrı video içermiyor");
+   const ids=[];
+   for(let i=0;i<items.length;i++){
+    const item=items[i],shortPayload={...script,title:item.title,description:item.description,short_title:item.title,short_description:item.description,tags:script.tags||[]};
+    const file=await render(item.scenes||[],"short",job.language,item.title,attributions);
+    const id=await uploadVideo(youtube,file,shortPayload,"unlisted",true);ids.push(id);
+   }
+   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
+   if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
+   console.log("Dört ayrı Shorts liste dışı yüklendi; panelde onay bekliyor:",ids.join(", "));
+  }
  }catch(e){await fetch(base+"/api/automation/complete",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({jobId:job.id,error:e.message})}).catch(()=>{});throw e;}
 }
 try{await main();}finally{await fs.rm(work,{recursive:true,force:true});}
