@@ -59,6 +59,7 @@ export default async function handler(req,res){
    const cycleDay=Math.max(0,Math.floor((todayUtc-start)/86400000)),contentType=cycleDay%2===0?"long":"shorts";
    const language=settings.language_mode==="tr"?"tr":settings.language_mode==="en"?"en":"tr";
    const {data:existing}=await db.from("agent_automation_jobs").select("*").eq("job_date",date).eq("language",language).maybeSingle();
+   if(existing&&existing.status==="failed")return json(res,409,{ok:false,error:"Önceki üretimde hata var. Yinelenen yükleme oluşmaması için otomatik tekrar durduruldu; hata kaydını inceleyin.",jobId:existing.id});
    if(existing&&["uploaded","awaiting_approval","publishing","published"].includes(existing.status))return json(res,200,{ok:true,alreadyDone:true,jobId:existing.id,status:existing.status,contentType:existing.content_type});
    const {client,accessToken}=await freshAccessToken(connection);const yt=google.youtube({version:"v3",auth:client});
    let trends=[];try{const sr=await yt.search.list({part:["snippet"],q:"yapay zeka bilim teknoloji gizem trend",type:["video"],order:"viewCount",publishedAfter:new Date(Date.now()-7*86400000).toISOString(),maxResults:8,regionCode:"TR"});trends=(sr.data.items||[]).map(x=>({title:x.snippet?.title,channel:x.snippet?.channelTitle}));}catch(e){trends=[{note:"Trend araması kullanılamadı",reason:e.message.slice(0,120)}];}
