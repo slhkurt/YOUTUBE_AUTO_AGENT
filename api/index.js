@@ -66,7 +66,11 @@ export default async function handler(req,res){
    let script,sourceLongVideoId=null,topic;
    if(contentType==="long"){
     topic=trends[0]?.title||"Yapay zekâ, bilim ve gizem dünyasından şaşırtıcı bir hikâye";
-    script=await generateScript(topic,language,settings,trends,[]);\n    const spokenText=(script.scenes||[]).map(scene=>scene.narration||"").join(" ");\n    const spokenWords=spokenText.trim().split(/\\s+/).filter(Boolean).length;\n    const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*115);\n    if((script.scenes||[]).length<20||spokenWords<minimumWords)throw new Error(`Uzun video senaryosu kısa: ${spokenWords} kelime / en az ${minimumWords} kelime gerekli. Video yüklenmedi; yeniden üretim gerekiyor.`);
+    script=await generateScript(topic,language,settings,trends,[]);
+    const spokenText=(script.scenes||[]).map(scene=>scene.narration||"").join(" ");
+    const spokenWords=spokenText.trim().split(/\s+/).filter(Boolean).length;
+    const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*115);
+    if((script.scenes||[]).length<20||spokenWords<minimumWords)throw new Error(`Uzun video senaryosu kısa: ${spokenWords} kelime / en az ${minimumWords} kelime gerekli. Video yüklenmedi; yeniden üretim gerekiyor.`);
    }else{
     const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").not("long_video_id","is",null).in("status",["awaiting_approval","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
     if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts günü için önceki uzun video bulunamadı"});
