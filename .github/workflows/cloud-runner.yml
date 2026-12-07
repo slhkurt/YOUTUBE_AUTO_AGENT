@@ -2,6 +2,12 @@ name: Cloud video worker
 
 on:
   workflow_dispatch:
+    inputs:
+      run_script_test:
+        description: "Gemini ile güvenli senaryo üretim testi çalıştır (API kotası kullanır)"
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: "0 7 * * *"
 
@@ -45,5 +51,39 @@ jobs:
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
           test -n "$VERCEL_AUTOMATION_BYPASS_SECRET" || { echo "::error::VERCEL_AUTOMATION_BYPASS_SECRET GitHub Actions secret eksik"; exit 1; }
+      - name: Safe Gemini script generation test (manual opt-in only)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_script_test
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.APP_BASE_URL + "/api/automation/test-script", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
+              "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              language: "tr",
+              topic: "Uzay araştırmalarında bilim insanlarını şaşırtan gerçek keşifler"
+            })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.valid !== true || data.uploadAttempted !== false || data.jobCreated !== false) {
+            console.error("Senaryo testi başarısız:", JSON.stringify({
+              status: response.status,
+              error: data.error || null,
+              valid: data.valid ?? null,
+              spokenWords: data.spokenWords ?? null,
+              minimumWords: data.minimumWords ?? null,
+              sceneCount: data.sceneCount ?? null
+            }));
+            process.exit(1);
+          }
+          console.log("SENARYO TESTİ BAŞARILI");
+          console.log("Dil:", data.language);
+          console.log("Kelime:", data.spokenWords, "/", data.minimumWords);
+          console.log("Sahne:", data.sceneCount);
+          console.log("İş oluşturulmadı; YouTube yüklemesi denenmedi.");
+          NODE
       - name: Run cloud worker
         run: node scripts/runner.mjs
