@@ -1,0 +1,1 @@
+update public.agent_automation_settings set language_mode='tr' where id=true and language_mode='alternating';
