@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { google } from "googleapis";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
-const secret=process.env.AUTOMATION_SECRET;
+const secret=process.env.AUTOMATION_SECRET;\nconst bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;\nconst apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json",...(bypass?{"x-vercel-protection-bypass":bypass}:{})};
 const font=process.env.FONT_PATH||"/system/fonts/Roboto-Bold.ttf";
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
@@ -46,8 +46,8 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
  return result.data.id;
 }
 async function main(){
- if(!base||!secret)throw new Error("APP_BASE_URL ve AUTOMATION_SECRET ayarlanmalı");
- const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:"{}"});
+ if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
+ const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
  const data=await r.json();if(!r.ok)throw new Error(data.error||"Hazırlık isteği başarısız");
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
  const {job,script,accessToken,visibility}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");script.language=job.language;
@@ -59,7 +59,7 @@ async function main(){
    script.description=(script.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
    const longId=await uploadVideo(youtube,longFile,script,"unlisted",false);uploadedLongId=longId;
    try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:longId,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}
-   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoIds:[]})});
+   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoIds:[]})});
    if(!done.ok)throw new Error("Uzun video yüklendi ancak kayıt güncellenemedi");
    console.log("Uzun video liste dışı yüklendi; panelde onay bekliyor:",longId);
   }else{
@@ -70,10 +70,10 @@ async function main(){
     const file=await render(item.scenes||[],"short",job.language,item.title,attributions);
     const id=await uploadVideo(youtube,file,shortPayload,"unlisted",true);ids.push(id);uploadedShortIds.push(id);
    }
-   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
+   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
    console.log("Dört ayrı Shorts liste dışı yüklendi; panelde onay bekliyor:",ids.join(", "));
   }
- }catch(e){await fetch(base+"/api/automation/complete",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId,shortVideoIds:uploadedShortIds})}).catch(()=>{});throw e;}
+ }catch(e){await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId,shortVideoIds:uploadedShortIds})}).catch(()=>{});throw e;}
 }
 try{await main();}finally{await fs.rm(work,{recursive:true,force:true});}
