@@ -23,7 +23,7 @@ async function freshAccessToken(row){const client=oauth();client.setCredentials(
 async function generateScript(topic,language,settings,trends,analytics){
  const modelList=[process.env.GEMINI_MODEL||"gemini-3.5-flash-lite"];
  const prompt=`Return ONLY valid JSON. Create a high-retention original YouTube package for an entertainment channel. Language: ${language==="tr"?"Turkish":"English"}. Topic: ${topic}. Target long video: ${settings.long_video_minutes} minutes. Short: ${settings.shorts_seconds} seconds. Trend signals: ${JSON.stringify(trends).slice(0,5000)}. Recent channel analytics: ${JSON.stringify(analytics).slice(0,2500)}.
-JSON schema: {"topic":string,"title":string,"description":string,"short_title":string,"short_description":string,"tags":string[],"thumbnail_text":string,"long_script":string,"short_script":string,"scenes":[{"narration":string,"visual_query":string}],"short_scenes":[{"narration":string,"visual_query":string}]}. Write original, factual, advertiser-safe content. Avoid unsupported claims, copyrighted scripts, celebrity impersonation and fabricated facts. Make the first 10 seconds compelling. Create 20-30 narration scenes with enough spoken material to reach the target duration; avoid padding. Shorts must be self-contained.`;
+JSON schema: {"topic":string,"title":string,"description":string,"short_title":string,"short_description":string,"tags":string[],"thumbnail_text":string,"long_script":string,"short_script":string,"scenes":[{"narration":string,"visual_query":string}],"short_scenes":[{"narration":string,"visual_query":string}]}. Write original, factual, advertiser-safe content. Avoid unsupported claims, copyrighted scripts, celebrity impersonation and fabricated facts. Make the first 10 seconds compelling. Create 20-30 narration scenes and a complete long_script. Target approximately 125-140 spoken words per minute so the rendered voice reaches the requested duration; avoid padding. Shorts must be self-contained.`;
  for(const model of modelList){const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.75}})});const data=await r.json().catch(()=>({}));if(r.ok){const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";try{return JSON.parse(raw.replace(/^\`\`\`json\s*/,"").replace(/\`\`\`$/,""));}catch{throw new Error("Gemini geçerli JSON döndürmedi");}}if(![429,404,503].includes(r.status))throw new Error(data.error?.message||"Gemini isteği başarısız");}
  throw new Error("Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
@@ -57,7 +57,7 @@ export default async function handler(req,res){
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"Önce YouTube kanalını bağlayın"});
    const date=today(),start=new Date(String(settings.schedule_start_date||date)+"T00:00:00Z"),todayUtc=new Date(date+"T00:00:00Z");
    const cycleDay=Math.max(0,Math.floor((todayUtc-start)/86400000)),contentType=cycleDay%2===0?"long":"shorts";
-   const language=settings.language_mode==="tr"?"tr":settings.language_mode==="en"?"en":"tr";
+   const language=settings.language_mode==="alternating"?(cycleDay%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
    const {data:existing}=await db.from("agent_automation_jobs").select("*").eq("job_date",date).eq("language",language).maybeSingle();
    if(existing&&existing.status==="failed")return json(res,409,{ok:false,error:"Önceki üretimde hata var. Yinelenen yükleme oluşmaması için otomatik tekrar durduruldu; hata kaydını inceleyin.",jobId:existing.id});
    if(existing&&["uploaded","awaiting_approval","publishing","published"].includes(existing.status))return json(res,200,{ok:true,alreadyDone:true,jobId:existing.id,status:existing.status,contentType:existing.content_type});
@@ -66,7 +66,7 @@ export default async function handler(req,res){
    let script,sourceLongVideoId=null,topic;
    if(contentType==="long"){
     topic=trends[0]?.title||"Yapay zekâ, bilim ve gizem dünyasından şaşırtıcı bir hikâye";
-    script=await generateScript(topic,language,settings,trends,[]);
+    script=await generateScript(topic,language,settings,trends,[]);\n    const spokenText=(script.scenes||[]).map(scene=>scene.narration||"").join(" ");\n    const spokenWords=spokenText.trim().split(/\\s+/).filter(Boolean).length;\n    const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*115);\n    if((script.scenes||[]).length<20||spokenWords<minimumWords)throw new Error(`Uzun video senaryosu kısa: ${spokenWords} kelime / en az ${minimumWords} kelime gerekli. Video yüklenmedi; yeniden üretim gerekiyor.`);
    }else{
     const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").not("long_video_id","is",null).in("status",["awaiting_approval","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
     if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts günü için önceki uzun video bulunamadı"});
