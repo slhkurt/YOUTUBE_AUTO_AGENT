@@ -23,7 +23,7 @@ Google Cloud projesinde YouTube Data API v3 ve YouTube Analytics API etkinleşti
 OAuth consent screen test modundaysa yenileme belirteçleri 7 gün sonra geçersizleşebilir. Uzun süreli otomasyon için uygulamanın yayınlama/doğrulama gereksinimlerini Google'ın güncel kurallarına göre tamamlayın.
 
 ## 3. Supabase
-Supabase SQL Editor'de supabase/migrations/20261207150000_initial_schema.sql dosyasının içeriğini çalıştırın. Tablolar oluşmadan API otomasyon uç noktaları çalışmaz.
+Bağlı YouTube-Auto-Manager Supabase projesinde bu migration tarafımdan uygulandı ve agent_automation_settings, agent_youtube_connections, agent_automation_jobs tabloları doğrulandı. Farklı/yeni Supabase projesi kullanırsanız supabase/migrations/20261207121718_youtube_auto_agent_schema.sql içeriğini SQL Editor'de çalıştırın.
 
 ## 4. İlk giriş ve YouTube bağlantısı
 Vercel dağıtımı tamamlandıktan sonra web adresini açın. APP_ACCESS_PASSWORD ile giriş yapın ve YouTube kanalını bağlayın. Önce gizlilik ayarını Liste dışı bırakın.
