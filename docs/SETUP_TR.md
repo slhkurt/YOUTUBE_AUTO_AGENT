@@ -58,3 +58,9 @@ Log:
     tail -n 100 $HOME/youtube-auto-agent.log
 
 Android pil ayarlarında Termux ve Termux:API için arka plan/pil kısıtlamalarını kaldırın. Zamanlama yaklaşık 12 saatte bir çalışır; Android üreticisi ve pil yönetimi gecikmeye neden olabilir.
+
+
+## 2A. Supabase Data API erişimi (önemli)
+Supabase 2026 değişikliği nedeniyle yeni tablolar otomatik olarak Data API'ye açılmayabilir. Supabase Dashboard > Project Settings > API > Data API bölümünde public şemasının Data API için açık olduğunu kontrol edin. Gerekirse ilgili agent_ tablolarını exposed tables listesine ekleyin. Bu uygulama yalnızca Vercel sunucusundaki secret/service-role anahtarını kullanır; tarayıcıya veya Android'e Supabase secret anahtarı koymayın. RLS açık kalır ve anon/authenticated erişimi verilmez.
+
+Supabase yeni secret key (sb_secret_...) kullanılabiliyorsa Vercel'de SUPABASE_SERVICE_ROLE_KEY değişkenine bu değeri koyabilirsiniz. Eski service_role JWT anahtarı da mevcut projelerde desteklenir.
