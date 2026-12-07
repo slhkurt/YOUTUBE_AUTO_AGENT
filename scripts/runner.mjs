@@ -9,7 +9,7 @@ const secret=process.env.AUTOMATION_SECRET;
 const font=process.env.FONT_PATH||"/system/fonts/Roboto-Bold.ttf";
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
-const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,180);
+const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
 async function commonsImage(query,dest){
  try{
   const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","1");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
@@ -28,7 +28,7 @@ async function render(scenes,aspect,language,title,attributions){
   let found=await commonsImage(scene.visual_query||title,image);
   if(!found){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   if(found)attributions.add(found.credit);
-  await fs.writeFile(caption,narration.replace(/[:'\\]/g," ").replace(/%/g," "));
+  const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
   const vf=scale+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
   await run("ffmpeg",["-y","-loop","1","-i",image,"-i",audio,"-vf",vf,"-c:v","libx264","-tune","stillimage","-c:a","aac","-b:a","128k","-shortest","-pix_fmt","yuv420p","-r","30",video]);
