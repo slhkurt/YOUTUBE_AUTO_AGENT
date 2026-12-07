@@ -37,6 +37,9 @@ jobs:
           test -f "$FONT_PATH"
       - name: Install application dependencies
         run: npm install --omit=dev
+      - name: Safe render smoke test (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/runner.mjs --render-smoke
       - name: Validate worker configuration
         run: |
           test -n "$APP_BASE_URL"
