@@ -14,7 +14,7 @@ async function commonsImage(query,dest){
  try{
   const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","1");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
   const r=await fetch(u,{headers:{"User-Agent":"YouTubeAutoAgent/1.0 (personal content automation)"} });if(!r.ok)return null;const j=await r.json();const page=Object.values(j.query?.pages||{})[0];const info=page?.imageinfo?.[0];if(!info?.thumburl)return null;
-  const license=info.extmetadata?.LicenseShortName?.value||"License not specified";const author=info.extmetadata?.Artist?.value||"Author not listed";const source=info.descriptionurl||info.url;
+  const license=info.extmetadata?.LicenseShortName?.value||"License not specified";if(license.toUpperCase().includes("NC")||license.toUpperCase().includes("ND")||(!license.toUpperCase().includes("CC0")&&!license.toLowerCase().includes("public domain")&&!license.toUpperCase().includes("CC BY")))return null;const author=info.extmetadata?.Artist?.value||"Author not listed";const source=info.descriptionurl||info.url;
   const img=await fetch(info.thumburl);if(!img.ok)return null;await fs.writeFile(dest,Buffer.from(await img.arrayBuffer()));
   return {path:dest,credit:"Image: "+page.title+" — "+author+" — "+license+" — "+source};
  }catch{return null;}
@@ -39,10 +39,10 @@ async function render(scenes,aspect,language,title,attributions){
  const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);return output;
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
- const title=(short?script.title+" #Shorts":script.title).slice(0,100);
- const description=(script.description||"").slice(0,4800);
+ const title=(short?(script.short_title||script.title)+" #Shorts":script.title).slice(0,100);
+ const description=(short?(script.short_description||script.description):(script.description||"")).slice(0,4800);
  const tags=(script.tags||[]).filter(x=>typeof x==="string").slice(0,20);
- const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
+ const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
  return result.data.id;
 }
 async function main(){
@@ -50,7 +50,7 @@ async function main(){
  const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:"{}"});
  const data=await r.json();if(!r.ok)throw new Error(data.error||"Hazırlık isteği başarısız");
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
- const {job,script,accessToken,visibility}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");
+ const {job,script,accessToken,visibility}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();const longFile=await render(script.scenes||[], "long",job.language,script.title,attributions);
  const shortScenes=script.short_scenes?.length?script.short_scenes:(script.scenes||[]).slice(0,3);
@@ -59,6 +59,7 @@ async function main(){
  try{
   const longId=await uploadVideo(youtube,longFile,script,visibility,false);
   const shortId=await uploadVideo(youtube,shortFile,script,visibility,true);
+  try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:longId,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}
   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoId:shortId})});
   if(!done.ok)throw new Error("Yükleme tamamlandı ancak kayıt güncellenemedi");
   console.log("Yayınlandı:",longId,shortId);
