@@ -3,7 +3,7 @@ set -euo pipefail
 
 echo "YouTube Auto Agent - Android / Termux kurulumu"
 pkg update -y
-pkg install -y nodejs-lts git ffmpeg espeak-ng termux-api openssl-tool
+pkg install -y nodejs-lts git ffmpeg espeak termux-api openssl-tool
 
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 if [ "$NODE_MAJOR" -lt 22 ]; then
@@ -53,7 +53,7 @@ echo
 echo "Kurulum tamamlandı."
 echo "Node: $(node --version)"
 echo "FFmpeg: $(ffmpeg -version | head -n 1)"
-echo "eSpeak: $(espeak-ng --version | head -n 1)"
+echo "eSpeak: $(espeak --version | head -n 1)"
 echo
 echo "İlk test için şu komutu çalıştır:"
 echo "bash ~/YOUTUBE_AUTO_AGENT/scripts/android-runner.sh"
