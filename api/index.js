@@ -28,7 +28,7 @@ JSON schema: {"topic":string,"title":string,"description":string,"short_title":s
  throw new Error("Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
 export default async function handler(req,res){
- const path=new URL(req.url,"https://local.invalid").pathname.replace(/^\/api\/?/,"").replace(/\/$/,"");
+ const requestUrl=new URL(req.url,"https://local.invalid");const rawPath=requestUrl.searchParams.get("path")||requestUrl.pathname.split("/").slice(2).join("/");const path=rawPath.endsWith("/")?rawPath.slice(0,-1):rawPath;
  try{
   if(path==="health"&&req.method==="GET"){const e=process.env;return json(res,200,{ok:true,service:"youtube-auto-agent",database:Boolean(e.SUPABASE_URL&&(e.SUPABASE_SERVICE_ROLE_KEY||e.SUPABASE_SECRET_KEY)),ai:Boolean(e.GEMINI_API_KEY),youtube:Boolean(e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&e.TOKEN_ENCRYPTION_SECRET),automation:Boolean(e.AUTOMATION_SECRET),runner:"android-termux"});}
   if(path==="auth/login"&&req.method==="POST"){const b=await getBody(req);if(!process.env.APP_ACCESS_PASSWORD||!process.env.SESSION_SECRET)return json(res,503,{ok:false,error:"APP_ACCESS_PASSWORD ve SESSION_SECRET ayarlanmalı"});if(!timingSafe(b.password,process.env.APP_ACCESS_PASSWORD))return json(res,401,{ok:false,error:"Parola hatalı"});setSession(res);return json(res,200,{ok:true});}
