@@ -5,7 +5,9 @@ import { spawn } from "node:child_process";
 import { google } from "googleapis";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
-const secret=process.env.AUTOMATION_SECRET;\nconst bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;\nconst apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json",...(bypass?{"x-vercel-protection-bypass":bypass}:{})};
+const secret=process.env.AUTOMATION_SECRET;
+const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json",...(bypass?{"x-vercel-protection-bypass":bypass}:{})};
 const font=process.env.FONT_PATH||"/system/fonts/Roboto-Bold.ttf";
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
