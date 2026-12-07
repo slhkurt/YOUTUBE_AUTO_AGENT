@@ -11,6 +11,9 @@ const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/j
 const font=process.env.FONT_PATH||"/system/fonts/Roboto-Bold.ttf";
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
+const capture=(cmd,args)=>new Promise((resolve,reject)=>{let out="",err="";const p=spawn(cmd,args);p.stdout.on("data",x=>out+=x);p.stderr.on("data",x=>err+=x);p.on("error",reject);p.on("close",c=>c===0?resolve(out.trim()):reject(new Error(err||cmd+" exited "+c)));});
+const probeDuration=async file=>Number(await capture("ffprobe",["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",file]));
+const assertDuration=(actual,target,label)=>{if(!Number.isFinite(actual)||actual<target*0.8||actual>target*1.25)throw new Error(label+" süresi hedef dışı: "+actual.toFixed(1)+" sn / hedef "+target+" sn. YouTube’a yüklenmedi.");};
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
 async function commonsImage(query,dest){
  try{
@@ -21,13 +24,13 @@ async function commonsImage(query,dest){
   return {path:dest,credit:"Image: "+page.title+" — "+author+" — "+license+" — "+source};
  }catch{return null;}
 }
-async function render(scenes,aspect,language,title,attributions){
+async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
  for(let i=0;i<scenes.length;i++){
   const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".wav",image=stem+".jpg",caption=stem+".txt",video=stem+".mp4";
   const narration=safeText(scene.narration);if(!narration)continue;
   await run("espeak",["-v",language==="tr"?"tr":"en-us","-s",language==="tr"?"158":"165","-w",audio,narration]);
-  let found=await commonsImage(scene.visual_query||title,image);
+  let found=options.allowRemoteImages===false?null:await commonsImage(scene.visual_query||title,image);
   if(!found){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   if(found)attributions.add(found.credit);
   const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
@@ -38,7 +41,7 @@ async function render(scenes,aspect,language,title,attributions){
  }
  if(!parts.length)throw new Error("Video sahnesi oluşturulamadı");
  const list=path.join(work,aspect+"-concat.txt");await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("\n"));
- const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);return output;
+ const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);const duration=await probeDuration(output);return {file:output,duration};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
  const title=(short?(script.short_title||script.title)+" #Shorts":script.title).slice(0,100);
@@ -47,19 +50,27 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
  const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
  return result.data.id;
 }
+async function renderSmoke(){
+ const scenes=[{narration:"Bu, Android üzerinde çalışan yerel bir video üretim denemesidir. Bu test YouTube hesabına bağlanmaz ve hiçbir video yüklemez.",visual_query:""},{narration:"Seslendirme, altyazı, FFmpeg birleştirme ve gerçek video süresi kontrol ediliyor. Test tamamlandığında dosya cihazın ana dizinine kaydedilecek.",visual_query:""}];
+ const result=await render(scenes,"long","tr","Yerel render testi",new Set(),{allowRemoteImages:false});
+ if(!Number.isFinite(result.duration)||result.duration<2)throw new Error("Render testi geçersiz video süresi döndürdü");
+ const destination=path.join(os.homedir(),"yaa-render-smoke.mp4");await fs.copyFile(result.file,destination);
+ console.log("RENDER TESTİ BAŞARILI");console.log("Süre (sn):",result.duration.toFixed(1));console.log("Dosya:",destination);console.log("YouTube yüklemesi yapılmadı.");
+}
 async function main(){
+ if(process.argv.includes("--render-smoke")){await renderSmoke();return;}
  if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
  const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
  const data=await r.json();if(!r.ok)throw new Error(data.error||"Hazırlık isteği başarısız");
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
- const {job,script,accessToken,visibility}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");script.language=job.language;
+ const {job,script,accessToken,visibility,targetDurationSeconds}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedShortIds=[];
  try{
   if(data.contentType==="long"){
-   const longFile=await render(script.scenes||[],"long",job.language,script.title,attributions);
+   const longRender=await render(script.scenes||[],"long",job.language,script.title,attributions);assertDuration(longRender.duration,Number(targetDurationSeconds||600),"Uzun video");
    script.description=(script.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
-   const longId=await uploadVideo(youtube,longFile,script,"unlisted",false);uploadedLongId=longId;
+   const longId=await uploadVideo(youtube,longRender.file,script,"unlisted",false);uploadedLongId=longId;
    try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:longId,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoIds:[]})});
    if(!done.ok)throw new Error("Uzun video yüklendi ancak kayıt güncellenemedi");
@@ -69,8 +80,8 @@ async function main(){
    const ids=[];
    for(let i=0;i<items.length;i++){
     const item=items[i],shortPayload={...script,title:item.title,description:item.description,short_title:item.title,short_description:item.description,tags:script.tags||[]};
-    const file=await render(item.scenes||[],"short",job.language,item.title,attributions);
-    const id=await uploadVideo(youtube,file,shortPayload,"unlisted",true);ids.push(id);uploadedShortIds.push(id);
+    const shortRender=await render(item.scenes||[],"short",job.language,item.title,attributions);assertDuration(shortRender.duration,Number(targetDurationSeconds||45),"Shorts "+(i+1));
+    const id=await uploadVideo(youtube,shortRender.file,shortPayload,"unlisted",true);ids.push(id);uploadedShortIds.push(id);
    }
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
