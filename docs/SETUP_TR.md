@@ -64,3 +64,10 @@ Android pil ayarlarında Termux ve Termux:API için arka plan/pil kısıtlamalar
 Supabase 2026 değişikliği nedeniyle yeni tablolar otomatik olarak Data API'ye açılmayabilir. Supabase Dashboard > Project Settings > API > Data API bölümünde public şemasının Data API için açık olduğunu kontrol edin. Gerekirse ilgili agent_ tablolarını exposed tables listesine ekleyin. Bu uygulama yalnızca Vercel sunucusundaki secret/service-role anahtarını kullanır; tarayıcıya veya Android'e Supabase secret anahtarı koymayın. RLS açık kalır ve anon/authenticated erişimi verilmez.
 
 Supabase yeni secret key (sb_secret_...) kullanılabiliyorsa Vercel'de SUPABASE_SERVICE_ROLE_KEY değişkenine bu değeri koyabilirsiniz. Eski service_role JWT anahtarı da mevcut projelerde desteklenir.
+
+
+## Gizli anahtarları üretme
+Termux'ta şu komutu üç ayrı kez çalıştırın ve her çıktıyı farklı yerde saklayın:
+    openssl rand -hex 32
+
+İlk çıktı SESSION_SECRET, ikinci çıktı TOKEN_ENCRYPTION_SECRET, üçüncü çıktı AUTOMATION_SECRET içindir. SESSION_SECRET ve TOKEN_ENCRYPTION_SECRET yalnızca Vercel'de; AUTOMATION_SECRET hem Vercel'de hem Android'in özel .env dosyasında bulunur. APP_ACCESS_PASSWORD için güçlü ve benzersiz bir parola belirleyin. Hiçbir anahtarı GitHub'a veya ChatGPT sohbetine göndermeyin.
