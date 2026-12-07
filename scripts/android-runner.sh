@@ -7,6 +7,8 @@ set -a
 source "$CONFIG"
 set +a
 cd "$PROJECT"
+termux-wake-lock || true
+trap "termux-wake-unlock || true" EXIT
 git pull --ff-only origin main
 npm install --omit=dev
 node scripts/runner.mjs >> "$HOME/youtube-auto-agent.log" 2>&1
