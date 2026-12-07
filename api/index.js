@@ -33,7 +33,7 @@ Write the FULL spoken script in 28-36 substantial narration scenes. Each scene s
  for(const model of modelList){const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.65,maxOutputTokens:8192}})});const data=await r.json().catch(()=>({}));if(r.ok){const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";try{return JSON.parse(raw.replace(/^\`\`\`json\s*/,"").replace(/\`\`\`$/,""));}catch{throw new Error("Gemini geçerli JSON döndürmedi");}}if(![429,404,503].includes(r.status))throw new Error(data.error?.message||"Gemini isteği başarısız");}
  throw new Error("Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
-function countSpokenWords(script){return (script.scenes||[]).map(scene=>scene.narration||"").join(" ").trim().split(/\\s+/).filter(Boolean).length;}
+function countSpokenWords(script){return (script.scenes||[]).map(scene=>scene.narration||"").join(" ").trim().split(/\s+/).filter(Boolean).length;}
 async function completeLongScript(script,topic,language,settings){
  const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140);
  for(let attempt=0;attempt<2;attempt++){
@@ -42,16 +42,16 @@ async function completeLongScript(script,topic,language,settings){
   const deficit=Math.max(0,minimumWords-spokenWords)+180;
   const model=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite";
   const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
-  const existing=(script.scenes||[]).map((x,i)=>String(i+1)+". "+(x.narration||"")).join("\\n").slice(-6500);
+  const existing=(script.scenes||[]).map((x,i)=>String(i+1)+". "+(x.narration||"")).join("\n").slice(-6500);
   const prompt="Return ONLY valid JSON. Continue this existing YouTube documentary in "+(language==="tr"?"Turkish":"English")+". Topic: "+topic+". Existing spoken words: "+spokenWords+". Total required: at least "+minimumWords+". Write NEW continuation scenes with at least "+deficit+" additional spoken words, in 18-24 scenes of 45-65 words each. Do not repeat or summarize existing material. Continue naturally, add substantive explanations and examples, and conclude the story. Every scene needs a distinct visual_query. JSON: {\\"scenes\\":[{\\"narration\\":string,\\"visual_query\\":string}]}. Existing ending:\\n"+existing;
   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.55,maxOutputTokens:8192}})});
   const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error?.message||"Senaryo genişletme isteği başarısız");
   const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
-  let extra;try{extra=JSON.parse(raw.replace(/^```json\\s*/,"").replace(/```$/,""));}catch{throw new Error("Senaryo genişletme yanıtı geçerli JSON değil");}
+  let extra;try{extra=JSON.parse(raw.replace(/^```json\s*/,"").replace(/```$/,""));}catch{throw new Error("Senaryo genişletme yanıtı geçerli JSON değil");}
   if(!Array.isArray(extra.scenes)||!extra.scenes.length)throw new Error("Senaryo genişletme yeni sahne üretmedi");
   script.scenes=[...(script.scenes||[]),...extra.scenes.filter(x=>x&&typeof x.narration==="string"&&x.narration.trim())];
  }
- script.long_script=(script.scenes||[]).map(x=>x.narration||"").join("\\n\\n");
+ script.long_script=(script.scenes||[]).map(x=>x.narration||"").join("\n\n");
  const spokenWords=countSpokenWords(script),sceneCount=(script.scenes||[]).length;
  if(spokenWords<minimumWords||sceneCount<20)throw new Error("Senaryo uzunluğu doğrulanamadı: "+spokenWords+" kelime, "+sceneCount+" sahne; gereken en az "+minimumWords+" kelime ve 20 sahne. Video yüklenmedi.");
  return {script,spokenWords,sceneCount,minimumWords};
