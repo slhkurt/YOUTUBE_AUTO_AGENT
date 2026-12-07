@@ -81,7 +81,7 @@ export default async function handler(req,res){
    }
    const job={job_date:date,language,topic:script.topic||topic,content_type:contentType,source_long_video_id:sourceLongVideoId,cycle_day:cycleDay,status:"prepared",script_json:script,updated_at:new Date().toISOString()};
    const {data:saved,error:je}=await db.from("agent_automation_jobs").upsert(job,{onConflict:"job_date,language"}).select("id,job_date,language,topic,status,content_type,source_long_video_id,cycle_day").single();
-   if(je)throw je;return json(res,200,{ok:true,job:saved,script,accessToken,contentType,sourceLongVideoId,visibility:"unlisted"});
+   if(je)throw je;return json(res,200,{ok:true,job:saved,script,accessToken,contentType,sourceLongVideoId,visibility:"unlisted",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||10)*60:Number(settings.shorts_seconds||45)});
   }
   if(path==="automation/jobs"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_automation_jobs").select("id,job_date,language,topic,status,content_type,long_video_id,short_video_id,short_video_ids,source_long_video_id,error_message,script_json,created_at,updated_at,approved_at,published_at,rejection_reason").order("created_at",{ascending:false}).limit(30);if(error)throw error;return json(res,200,{jobs:data||[]});}
   if(path==="automation/publish"&&req.method==="POST"){
