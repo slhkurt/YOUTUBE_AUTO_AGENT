@@ -21,7 +21,7 @@ const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year
 async function getConnection(db){const {data,error}=await db.from("agent_youtube_connections").select("*").order("connected_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;return data;}
 async function freshAccessToken(row){const client=oauth();client.setCredentials({refresh_token:decryptToken(row)});const {credentials}=await client.refreshAccessToken();if(!credentials.access_token)throw new Error("YouTube erişim anahtarı alınamadı");client.setCredentials(credentials);return {client,accessToken:credentials.access_token};}
 async function generateScript(topic,language,settings,trends,analytics){
- const modelList=[process.env.GEMINI_MODEL||"gemini-3.5-flash-lite"];
+ const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
  const targetMinutes=Number(settings.long_video_minutes||10);
  const targetWords=Math.ceil(targetMinutes*145);
  const minimumWords=Math.ceil(targetMinutes*140);
@@ -30,7 +30,7 @@ Language: ${language==="tr"?"Turkish":"English"}. Topic: ${topic}. Target durati
 Trend signals: ${JSON.stringify(trends).slice(0,5000)}. Recent channel analytics: ${JSON.stringify(analytics).slice(0,2500)}.
 JSON schema: {"topic":string,"title":string,"description":string,"short_title":string,"short_description":string,"tags":string[],"thumbnail_text":string,"long_script":string,"short_script":string,"scenes":[{"narration":string,"visual_query":string}],"short_scenes":[{"narration":string,"visual_query":string}]}.
 Write the FULL spoken script in 28-36 substantial narration scenes. Each scene should usually contain 40-65 spoken words and a distinct visual_query. The combined scenes narration MUST be at least ${minimumWords} words. Do not provide an outline, summary, placeholders, or a shortened version. Continue developing the topic until the minimum is reached. Make the first 10 seconds compelling, structure the story with a clear opening, detailed development, transitions and satisfying conclusion. Write original, factual, advertiser-safe content; avoid unsupported claims, fabricated facts, copyrighted scripts and celebrity impersonation. long_script must contain the same complete narration. Shorts must be self-contained.`;
- for(const model of modelList){const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.65,maxOutputTokens:8192}})});const data=await r.json().catch(()=>({}));if(r.ok){const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";try{return JSON.parse(raw.replace(/^\`\`\`json\s*/,"").replace(/\`\`\`$/,""));}catch{throw new Error("Gemini geçerli JSON döndürmedi");}}if(![429,404,503].includes(r.status))throw new Error(data.error?.message||"Gemini isteği başarısız");}
+ for(const model of modelList){const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.65,maxOutputTokens:8192}})});const data=await r.json().catch(()=>({}));if(r.ok){const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";try{return JSON.parse(raw.replace(/^\`\`\`json\s*/,"").replace(/\`\`\`$/,""));}catch{throw new Error("Gemini geçerli JSON döndürmedi");}}const apiError=String(data.error?.message||"");const retryable=[429,404,503].includes(r.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(apiError);if(!retryable)throw new Error(apiError||"Gemini isteği başarısız");}
  throw new Error("Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
 function countSpokenWords(script){return (script.scenes||[]).map(scene=>scene.narration||"").join(" ").trim().split(/\s+/).filter(Boolean).length;}
@@ -40,12 +40,20 @@ async function completeLongScript(script,topic,language,settings){
   const spokenWords=countSpokenWords(script),sceneCount=(script.scenes||[]).length;
   if(spokenWords>=minimumWords&&sceneCount>=20)break;
   const deficit=Math.max(0,minimumWords-spokenWords)+180;
-  const model=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite";
-  const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
+  const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
   const existing=(script.scenes||[]).map((x,i)=>String(i+1)+". "+(x.narration||"")).join("\n").slice(-6500);
   const prompt="Return ONLY valid JSON. Continue this existing YouTube documentary in "+(language==="tr"?"Turkish":"English")+". Topic: "+topic+". Existing spoken words: "+spokenWords+". Total required: at least "+minimumWords+". Write NEW continuation scenes with at least "+deficit+" additional spoken words, in 18-24 scenes of 45-65 words each. Do not repeat or summarize existing material. Continue naturally, add substantive explanations and examples, and conclude the story. Every scene needs a distinct visual_query. Return a JSON object with a scenes array; every item must contain narration and visual_query string fields. Existing ending: "+existing;
-  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.55,maxOutputTokens:8192}})});
-  const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error?.message||"Senaryo genişletme isteği başarısız");
+  let data=null,lastError="";
+  for(const model of modelList){
+   const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
+   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.55,maxOutputTokens:8192}})});
+   const candidate=await r.json().catch(()=>({}));
+   if(r.ok){data=candidate;break;}
+   lastError=String(candidate.error?.message||"HTTP "+r.status);
+   const retryable=[429,404,503].includes(r.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);
+   if(!retryable)throw new Error(lastError);
+  }
+  if(!data)throw new Error("Gemini yedek modelleri de geçici olarak yanıt vermedi. Son hata: "+lastError);
   const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
   let extra;try{extra=JSON.parse(raw.replace(/^```json\s*/,"").replace(/```$/,""));}catch{throw new Error("Senaryo genişletme yanıtı geçerli JSON değil");}
   if(!Array.isArray(extra.scenes)||!extra.scenes.length)throw new Error("Senaryo genişletme yeni sahne üretmedi");
@@ -155,5 +163,5 @@ export default async function handler(req,res){
    const {data,error}=await supabase().from("agent_automation_jobs").update(patch).eq("id",b.jobId).select("id,status,long_video_id,short_video_ids").single();if(error)throw error;return json(res,200,{ok:true,job:data});
   }
   return json(res,404,{ok:false,error:"Endpoint not found"});
- }catch(e){console.error("API error",e);const message=String(e?.message||"İşlem başarısız");const safeGenerationError=/Senaryo|Gemini|kelime|sahne|Video yüklenmedi/i.test(message);return json(res,safeGenerationError?422:500,{ok:false,error:safeGenerationError?message:(process.env.NODE_ENV==="production"?"Sunucu işlemi başarısız. İşlem kimliği ve sunucu kayıtları üzerinden incelenmelidir.":message)});}
+ }catch(e){console.error("API error",e);const message=String(e?.message||"İşlem başarısız");const transientGenerationError=/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit|quota/i.test(message);const safeGenerationError=/Senaryo|Gemini|kelime|sahne|Video yüklenmedi/i.test(message)||transientGenerationError;return json(res,transientGenerationError?503:(safeGenerationError?422:500),{ok:false,error:safeGenerationError?message:(process.env.NODE_ENV==="production"?"Sunucu işlemi başarısız. İşlem kimliği ve sunucu kayıtları üzerinden incelenmelidir.":message)});}
 }
