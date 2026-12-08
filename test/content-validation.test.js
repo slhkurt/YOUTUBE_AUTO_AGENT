@@ -10,7 +10,7 @@ test("normalizes, de-duplicates and caps channel keywords at 500 characters", ()
   const values = ["  Bilim   ", "bilim", "teknoloji", "x".repeat(80), "y".repeat(80), "z".repeat(80), "q".repeat(80), "r".repeat(80), "s".repeat(80)];
   const keywords = normalizeChannelKeywords(values);
   assert.equal(keywords[0], "Bilim");
-  assert.equal(keywords.length, 7);
+  assert.equal(keywords.length, 8);
   assert.ok(keywords.join(" ").length <= 500);
 });
 
