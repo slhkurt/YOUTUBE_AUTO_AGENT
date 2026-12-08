@@ -32,7 +32,7 @@ async function getChannelAnalytics(connection){
  const start=new Date(end);start.setUTCDate(start.getUTCDate()-27);
  const iso=d=>d.toISOString().slice(0,10),startDate=iso(start),endDate=iso(end);
  const summaryResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares"});
- const topResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewPercentage,likes,comments",dimensions:"video",sort:"-views",maxResults:10});
+ const topResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration",dimensions:"video",sort:"-views",maxResults:10});
  const summary={headers:summaryResult.data.columnHeaders||[],rows:summaryResult.data.rows||[]};
  const rawRows=topResult.data.rows||[],videoIds=rawRows.map(row=>row[0]).filter(Boolean);let titleMap={};if(videoIds.length){const yt=google.youtube({version:"v3",auth:client});const detail=await yt.videos.list({part:["snippet"],id:videoIds});for(const item of detail.data.items||[])titleMap[item.id]=item.snippet?.title||item.id;}const topVideos={headers:[...(topResult.data.columnHeaders||[]).slice(0,1),{name:"title"},...(topResult.data.columnHeaders||[]).slice(1)],rows:rawRows.map(row=>[row[0],titleMap[row[0]]||row[0],...row.slice(1)])};
  const db=supabase();
