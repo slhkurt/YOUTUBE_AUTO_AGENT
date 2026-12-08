@@ -1,5 +1,6 @@
 import { countWords, normalizeChannelKeywords, validateShortVideos } from "../lib/content-validation.js";
 import { aggregateReachRows, parseCsv, parseIsoDuration, selectThirtySecondRetention, summarizeShortsRow } from "../lib/youtube-analytics.js";
+import { buildTurkeySchedule } from "../lib/turkey-schedule.js";
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { google } from "googleapis";
@@ -21,8 +22,6 @@ const requireSession=(req,res)=>{if(!sessionOk(req)){json(res,401,{ok:false,erro
 const requireAutomation=(req,res)=>{const got=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");if(!process.env.AUTOMATION_SECRET||!timingSafe(got,process.env.AUTOMATION_SECRET)){json(res,401,{ok:false,error:"Otomasyon yetkisi geçersiz"});return false;}return true;};
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const nextScheduledDate=()=>{const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Istanbul",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());const hour=Number(parts.find(x=>x.type==="hour")?.value||"0");const date=today();if(hour<10)return date;const next=new Date(date+"T00:00:00Z");next.setUTCDate(next.getUTCDate()+1);return next.toISOString().slice(0,10);};
-const scheduledAtIstanbul=(date,hour,minute=0,notBefore=Date.now())=>{const [year,month,day]=String(date).split("-").map(Number);const at=new Date(Date.UTC(year,month-1,day,hour-3,minute,0));while(at.getTime()<=notBefore)at.setUTCDate(at.getUTCDate()+1);return at.toISOString();};
-const shortsScheduleIstanbul=date=>{let previous=Date.now();return [12,15,18,21].map(hour=>{const value=scheduledAtIstanbul(date,hour,0,previous);previous=Date.parse(value);return value;});};
 async function getConnection(db){const {data,error}=await db.from("agent_youtube_connections").select("*").order("connected_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;return data;}
 async function freshAccessToken(row){const client=oauth();client.setCredentials({refresh_token:decryptToken(row)});const {credentials}=await client.refreshAccessToken();if(!credentials.access_token)throw new Error("YouTube erişim anahtarı alınamadı");client.setCredentials(credentials);return {client,accessToken:credentials.access_token};}
 async function getChannelDetails(connection){
@@ -261,7 +260,7 @@ export default async function handler(req,res){
     sourceLongVideoId=source.long_video_id;topic=source.topic;
     script=await generateShorts(topic,language,settings,source.script_json,sourceLongVideoId);
    }
-   const job={job_date:date,language,topic:script.topic||topic,content_type:contentType,source_long_video_id:sourceLongVideoId,cycle_day:cycleDay,status:"rendering",script_json:script,scheduled_publish_at:contentType==="long"?scheduledAtIstanbul(date,19):null,short_scheduled_publish_at:contentType==="shorts"?shortsScheduleIstanbul(date):[],updated_at:new Date().toISOString()};
+   const publishSchedule=buildTurkeySchedule(date);const job={job_date:date,language,topic:script.topic||topic,content_type:contentType,source_long_video_id:sourceLongVideoId,cycle_day:cycleDay,status:"rendering",script_json:script,scheduled_publish_at:contentType==="long"?publishSchedule.long:null,short_scheduled_publish_at:contentType==="shorts"?publishSchedule.shorts:[],updated_at:new Date().toISOString()};
    const {data:saved,error:je}=await db.from("agent_automation_jobs").insert(job).select("id,job_date,language,topic,status,content_type,source_long_video_id,cycle_day").single();
    if(je?.code==="23505")return json(res,409,{ok:false,error:"Bu tarih için başka bir çalışan üretimi başlattı. Yinelenen video engellendi."});if(je)throw je;return json(res,200,{ok:true,job:saved,script,accessToken,contentType,sourceLongVideoId,visibility:"unlisted",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||10)*60:Number(settings.shorts_seconds||45)});
   }
