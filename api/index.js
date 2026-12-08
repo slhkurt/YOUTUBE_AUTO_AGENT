@@ -84,11 +84,13 @@ async function getChannelAnalytics(connection,{force=false}={}){
  const {data:cached,error:cacheError}=await db.from("agent_video_analytics").select("summary,top_videos,created_at").eq("snapshot_date",endDate).eq("channel_id",connection.channel_id).maybeSingle();
  if(cacheError)throw cacheError;
  if(!force&&cached&&Date.now()-new Date(cached.created_at).getTime()<12*60*60*1000)return {startDate,endDate,summary:cached.summary,topVideos:cached.top_videos,cached:true};
- const [summaryResult,topResult,shortsResult]=await Promise.all([
+ const [summaryResult,topResult]=await Promise.all([
   analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares"}),
-  analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration",dimensions:"video",sort:"-views",maxResults:10}),
-  analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,engagedViews,estimatedMinutesWatched",dimensions:"creatorContentType"})
+  analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration",dimensions:"video",sort:"-views",maxResults:10})
  ]);
+ let shortsResult={data:{columnHeaders:[],rows:[]}},shortsError="";
+ try{shortsResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,engagedViews,estimatedMinutesWatched",dimensions:"creatorContentType"});}
+ catch(error){shortsError=String(error.message||"Shorts raporu alınamadı").slice(0,180);}
  const summary={headers:summaryResult.data.columnHeaders||[],rows:summaryResult.data.rows||[]};
  const rawRows=topResult.data.rows||[],videoIds=rawRows.map(row=>row[0]).filter(Boolean);let titleMap={},durationMap={};
  if(videoIds.length){
@@ -97,7 +99,7 @@ async function getChannelAnalytics(connection,{force=false}={}){
   for(const item of detail.data.items||[]){titleMap[item.id]=item.snippet?.title||item.id;durationMap[item.id]=parseIsoDuration(item.contentDetails?.duration);}
  }
  const topVideos={headers:[...(topResult.data.columnHeaders||[]).slice(0,1),{name:"title"},...(topResult.data.columnHeaders||[]).slice(1)],rows:rawRows.map(row=>[row[0],titleMap[row[0]]||row[0],...row.slice(1)])};
- const shorts=summarizeShortsRow(shortsResult.data.columnHeaders||[],shortsResult.data.rows||[]);
+ const shorts=summarizeShortsRow(shortsResult.data.columnHeaders||[],shortsResult.data.rows||[]);if(!shorts.available&&shortsError)shorts.reason=shortsError;
  const reach=await getChannelReachReport(client,connection.channel_id,startDate,endDate,titleMap);
  const retentionVideos=await Promise.all(videoIds.slice(0,10).map(async videoId=>{
   const durationSeconds=durationMap[videoId]||0;
