@@ -47,12 +47,11 @@ Etiketler videonun gerçek içeriğini tanımlasın. Aynı kelimenin farklı yaz
 
 ## Performans döngüsü
 Her yayın sonrasında işlenmiş 28 günlük pencerede (YouTube Analytics verileri çoğu zaman 48–72 saat gecikmeli gelir):
-- Gösterimler ve tıklanma oranı (CTR)
 - Ortalama görüntüleme süresi ve ortalama izlenme yüzdesi
-- İlk 30 saniye izleyici tutma (retention)
-- İzlenme başına abone kazanımı
-- Shorts için izlemeyi seçenler / kaydırıp geçenler
-- Trafik kaynakları ve arama terimleri
+- Görüntüleme, izlenme dakikası, kazanılan/kaybedilen aboneler, beğeni, yorum ve paylaşım
+- En çok izlenen videolar
+
+Gösterim CTR, ilk 30 saniye retention, Shorts izlemeyi seçenler/kaydıranlar, trafik kaynakları ve arama terimleri ek raporlar gerektirir; mevcut yönetim paneli bunları henüz göstermiyor. Bu metrikler YouTube Studio veya ileride eklenecek rapor entegrasyonuyla incelenmelidir.
 
 Bir sonraki içerik planında yalnızca tek metriğe göre karar verme. CTR düşükse kapak/başlığı; ilk 30 saniye düşüşü varsa açılışı; ortalama izlenme düşüyorsa anlatım temposu ve sahne yapısını iyileştir. Yeterli veri oluşmadan kesin sonuç çıkarma.
 
