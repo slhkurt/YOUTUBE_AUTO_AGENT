@@ -46,7 +46,7 @@ Etiketler videonun gerçek içeriğini tanımlasın. Aynı kelimenin farklı yaz
 - Dikey 9:16, altyazılar ekranda güvenli bölgede ve büyük puntoda olmalı.
 
 ## Performans döngüsü
-Her yayın sonrasında 7 ve 28 günlük pencerelerde:
+Her yayın sonrasında işlenmiş 28 günlük pencerede (YouTube Analytics verileri çoğu zaman 48–72 saat gecikmeli gelir):
 - Gösterimler ve tıklanma oranı (CTR)
 - Ortalama görüntüleme süresi ve ortalama izlenme yüzdesi
 - İlk 30 saniye izleyici tutma (retention)
