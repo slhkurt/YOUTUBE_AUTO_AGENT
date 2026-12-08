@@ -69,7 +69,7 @@ async function getChannelReachReport(client,channelId,startDate,endDate,titleMap
   }
   const aggregate=aggregateReachRows(rawRows);
   const videos=aggregate.videos.map(item=>({...item,title:titleMap[item.videoId]||item.videoId}));
-  await db.from("agent_youtube_reporting_jobs").update({last_synced_at:new Date().toISOString(),last_report_end_time:latestEnd}).eq("channel_id",channelId).eq("report_type_id",reportTypeId);
+  const {error:syncError}=await db.from("agent_youtube_reporting_jobs").update({last_synced_at:new Date().toISOString(),last_report_end_time:latestEnd}).eq("channel_id",channelId).eq("report_type_id",reportTypeId);if(syncError)throw syncError;
   return {status:videos.length?"ready":"pending",jobId,reportCount:reports.length,impressions:aggregate.impressions,ctrPercent:aggregate.ctrPercent,videos,message:videos.length?"YouTube thumbnail impressions ve CTR raporu alındı.":"Rapor dosyaları henüz video reach satırı içermiyor."};
  }catch(error){
   console.warn("YouTube reach report unavailable:",error.message);
