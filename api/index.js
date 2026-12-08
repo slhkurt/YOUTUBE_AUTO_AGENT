@@ -152,6 +152,7 @@ export default async function handler(req,res){
    const valid=sceneCount>=20&&spokenWords>=minimumWords;
    return json(res,200,{ok:true,testOnly:true,uploadAttempted:false,jobCreated:false,valid,topic:script.topic||topic,language,sceneCount,spokenWords,minimumWords,script});
   }
+  if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"unlisted"});}
   if(path==="automation/prepare"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    const db=supabase(),{data:settings,error:se}=await db.from("agent_automation_settings").select("*").eq("id",true).single();
