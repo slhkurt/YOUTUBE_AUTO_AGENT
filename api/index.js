@@ -271,8 +271,9 @@ export default async function handler(req,res){
    if(job.status!=="awaiting_approval")return json(res,409,{ok:false,error:"Bu kayıt onay beklemiyor veya daha önce işlendi"});
    const ids=job.content_type==="long"?(job.long_video_id?[job.long_video_id]:[]):(job.short_video_ids||[]);
    if(!ids.length)return json(res,409,{ok:false,error:"Planlanacak video kimliği bulunamadı"});
-   const publishTimes=job.content_type==="long"?[job.scheduled_publish_at]:job.short_scheduled_publish_at;
-   if(!Array.isArray(publishTimes)||publishTimes.length!==ids.length||publishTimes.some(x=>!x||!Number.isFinite(Date.parse(x))||Date.parse(x)<=Date.now()+60000))return json(res,409,{ok:false,error:"Planlanan Türkiye saati geçersiz veya geçmişte. Güvenlik nedeniyle yayın planlanmadı."});
+   let publishTimes=job.content_type==="long"?[job.scheduled_publish_at]:job.short_scheduled_publish_at;
+   if(!Array.isArray(publishTimes)||publishTimes.length!==ids.length)return json(res,409,{ok:false,error:"Yayın takvimi eksik. Güvenlik nedeniyle yayın planlanmadı."});
+   if(publishTimes.some(x=>!x||!Number.isFinite(Date.parse(x))||Date.parse(x)<=Date.now()+60000)){const refreshed=buildTurkeySchedule(job.job_date);const patch=job.content_type==="long"?{scheduled_publish_at:refreshed.long}:{short_scheduled_publish_at:refreshed.shorts};const {error:scheduleError}=await db.from("agent_automation_jobs").update({...patch,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","awaiting_approval");if(scheduleError)throw scheduleError;return json(res,409,{ok:false,error:"Önceki yayın saati geçti. Türkiye saatine göre yeni bir takvim oluşturdum. Paneli yenileyip yeni saatleri inceleyerek tekrar onayla."});}
    if(job.content_type==="shorts"){
     const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("id,status,scheduled_publish_at").eq("content_type","long").eq("long_video_id",job.source_long_video_id).in("status",["published","scheduled"]).maybeSingle();
     if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Önce ilişkili uzun videoyu panelden onaylayıp yayın planına almalısın"});
