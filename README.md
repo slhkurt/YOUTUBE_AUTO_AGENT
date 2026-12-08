@@ -33,7 +33,13 @@ Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` 
     npm install
     npm run dev
 
-## Kanal SEO ve Analytics\n- Kanal açıklaması, anahtar kelimeler ve içerik kümeleri taslak olarak Supabase’te saklanır.\n- Kanal SEO ayarları YouTube’a yalnızca `youtube.force-ssl` izni alındıktan ve panelde açık onay verildikten sonra uygulanır. Mevcut kanal marka ayarları korunur.\n- Analytics verileri son 28 işlenmiş gün için çekilir; YouTube raporlarının 48–72 saatlik gecikmesi hesaba katılır ve sorgular 12 saat önbelleğe alınır.\n- Video performansına göre konu kümeleri çeşitlendirilir; yakın tarihli aynı başlıkların tekrarı önlenir.\n\n## Güvenlik ve yayın onayı
+## Kanal SEO ve Analytics
+- Kanal açıklaması, anahtar kelimeler ve içerik kümeleri taslak olarak Supabase’te saklanır.
+- Kanal SEO ayarları YouTube’a yalnızca `youtube.force-ssl` izni alındıktan ve panelde açık onay verildikten sonra uygulanır. Mevcut kanal marka ayarları korunur.
+- Analytics verileri son 28 işlenmiş gün için çekilir; YouTube raporlarının 48–72 saatlik gecikmesi hesaba katılır ve sorgular 12 saat önbelleğe alınır.
+- Video performansına göre konu kümeleri çeşitlendirilir; yakın tarihli aynı başlıkların tekrarı önlenir.
+
+## Güvenlik ve yayın onayı
 - YouTube yüklemeleri liste dışı yapılır.
 - Herkese açık yayın yalnızca panelde açık kullanıcı onayıyla yapılır.
 - Otomasyon başlangıçta kapalı tutulur.
@@ -41,5 +47,7 @@ Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` 
 - İşçi başarısız üretimde yinelenen yüklemeyi otomatik olarak tekrar denemez.
 - Video üretimi ve YouTube API kotaları servis limitlerine tabidir.
 
-## Durum
-Bulut işçisi kodu eklendiğinde GitHub Actions secrets kullanıcı tarafından tanımlanmalı ve uçtan uca test edilmelidir. Senaryo kalitesi, render süresi, yükleme ve onay akışı doğrulanmadan otomasyon etkinleştirilmemelidir. İzlenme veya gelir garantisi yoktur.
+## Geliştirme kontrolü
+`npm test`, içerik kelime sayımı, kanal anahtar kelime sınırları ve dört Shorts senaryo yapısı için birim testlerini çalıştırır. `npm run check` sözdizimi kontrollerini, `npm run build` web paneli üretimini doğrular. Üretim dağıtımı ve PR birleştirmesi ayrı son aşamadır.
+
+İzlenme veya gelir garantisi yoktur.
