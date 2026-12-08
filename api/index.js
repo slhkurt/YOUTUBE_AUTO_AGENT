@@ -133,7 +133,8 @@ export default async function handler(req,res){
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"Önce YouTube kanalını bağlayın"});
    const date=today(),start=new Date(String(settings.schedule_start_date||date)+"T00:00:00Z"),todayUtc=new Date(date+"T00:00:00Z");
    const cycleDay=Math.max(0,Math.floor((todayUtc-start)/86400000)),contentType=cycleDay%2===0?"long":"shorts";
-   const language=settings.language_mode==="alternating"?(cycleDay%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
+   const cycleIndex=Math.floor(cycleDay/2);
+   const language=settings.language_mode==="alternating"?(cycleIndex%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
    const {data:existing}=await db.from("agent_automation_jobs").select("*").eq("job_date",date).eq("language",language).maybeSingle();
    if(existing&&existing.status==="failed")return json(res,409,{ok:false,error:"Önceki üretimde hata var. Yinelenen yükleme oluşmaması için otomatik tekrar durduruldu; hata kaydını inceleyin.",jobId:existing.id});
    if(existing&&["uploaded","awaiting_approval","publishing","published"].includes(existing.status))return json(res,200,{ok:true,alreadyDone:true,jobId:existing.id,status:existing.status,contentType:existing.content_type});
@@ -147,7 +148,7 @@ export default async function handler(req,res){
     script=await generateScript(topic,language,contentSettings,trends,channelAnalytics);
     const completed=await completeLongScript(script,topic,language,settings);script=completed.script;
    }else{
-    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").not("long_video_id","is",null).in("status",["awaiting_approval","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
+    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").eq("language",language).not("long_video_id","is",null).in("status",["awaiting_approval","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
     if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts günü için önceki uzun video bulunamadı"});
     sourceLongVideoId=source.long_video_id;topic=source.topic;
     script=await generateShorts(topic,language,settings,source.script_json,sourceLongVideoId);
