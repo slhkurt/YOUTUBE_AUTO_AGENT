@@ -16,5 +16,6 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm audit --audit-level=high
+      - run: npm ls glob minimatch rimraf gaxios googleapis-common || true
       - run: npm run build
       - run: npm run check
