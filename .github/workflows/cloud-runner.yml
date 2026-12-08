@@ -34,7 +34,27 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
+      - name: Check automation status
+        id: automation
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.APP_BASE_URL + "/api/automation/status", {
+            headers: {
+              "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
+              "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+            }
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.ok !== true) {
+            console.error("Otomasyon durumu doğrulanamadı:", response.status, data.error || "");
+            process.exit(1);
+          }
+          const outputLine = "enabled=" + String(Boolean(data.enabled)) + "\n";
+          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, outputLine));
+          console.log(data.enabled ? "Otomasyon açık; bulut üretim adımları hazırlanacak." : "Otomasyon kapalı; zamanlanmış çalışmada maliyetli adımlar atlanacak.");
+          NODE
       - name: Install video tools
+        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak fonts-dejavu-core
@@ -42,6 +62,7 @@ jobs:
           espeak --version
           test -f "$FONT_PATH"
       - name: Install application dependencies
+        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
         run: npm install --omit=dev
       - name: Safe render smoke test (manual runs only)
         if: github.event_name == 'workflow_dispatch'
@@ -86,4 +107,5 @@ jobs:
           console.log("İş oluşturulmadı; YouTube yüklemesi denenmedi.");
           NODE
       - name: Run cloud worker
+        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
         run: node scripts/runner.mjs

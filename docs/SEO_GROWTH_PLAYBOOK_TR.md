@@ -46,13 +46,12 @@ Etiketler videonun gerçek içeriğini tanımlasın. Aynı kelimenin farklı yaz
 - Dikey 9:16, altyazılar ekranda güvenli bölgede ve büyük puntoda olmalı.
 
 ## Performans döngüsü
-Her yayın sonrasında 7 ve 28 günlük pencerelerde:
-- Gösterimler ve tıklanma oranı (CTR)
+Her yayın sonrasında işlenmiş 28 günlük pencerede (YouTube Analytics verileri çoğu zaman 48–72 saat gecikmeli gelir):
 - Ortalama görüntüleme süresi ve ortalama izlenme yüzdesi
-- İlk 30 saniye izleyici tutma (retention)
-- İzlenme başına abone kazanımı
-- Shorts için izlemeyi seçenler / kaydırıp geçenler
-- Trafik kaynakları ve arama terimleri
+- Görüntüleme, izlenme dakikası, kazanılan/kaybedilen aboneler, beğeni, yorum ve paylaşım
+- En çok izlenen videolar
+
+Thumbnail gösterim CTR, YouTube Reporting API `channel_reach_basic_a1` günlük raporundan alınır; rapor işi ilk oluşturulduktan sonra ilk dosyanın gelmesi 24 saate kadar sürebilir. İlk 30 saniye için YouTube Analytics API `audienceWatchRatio` verisindeki 30 saniyeye en yakın örnekleme noktası gösterilir; bu değer tekrar izlemeler nedeniyle %100'ü aşabilir ve Studio'daki Intro yüzdesiyle birebir aynı değildir. Shorts tarafında `views` ve `engagedViews` ile etkileşimli görüntüleme payı hesaplanır. Resmî 'Viewed vs swiped away' / kaydırıp geçme oranı bu API raporlarında sunulmadığından bu değer asla gerçek kaydırma oranı gibi gösterilmez.
 
 Bir sonraki içerik planında yalnızca tek metriğe göre karar verme. CTR düşükse kapak/başlığı; ilk 30 saniye düşüşü varsa açılışı; ortalama izlenme düşüyorsa anlatım temposu ve sahne yapısını iyileştir. Yeterli veri oluşmadan kesin sonuç çıkarma.
 
@@ -67,3 +66,10 @@ Sahte izlenme, bot abone, yorum spam'i, izlenme satın alma, yanıltıcı etiket
 
 ## Uygulama notları
 Kanal açıklaması ve anahtar kelimeler panelde taslak olarak tutulur. YouTube kanalına doğrudan uygulama, gerekli OAuth kapsamı ve son kullanıcı onayı tamamlanmadan yapılmaz. Analytics verileri kanalın gerçek YouTube Analytics API yanıtlarından alınır; veri yoksa tahmin edilmez.
+
+
+## Gelişmiş Analytics entegrasyonu
+- YouTube Reporting API `channel_reach_basic_a1` rapor işi otomatik oluşturulur ve günlük dosyalar indirilerek video başına gösterim ağırlıklı CTR hesaplanır.
+- YouTube Analytics API `audienceWatchRatio` ve `relativeRetentionPerformance` ile en çok izlenen 10 videonun 30 saniyeye en yakın retention örneği saklanır.
+- Shorts için `creatorContentType=SHORTS` boyutunda `views`, `engagedViews` ve izlenme süresi çekilir. Etkileşimli görüntüleme payı, Studio'daki kaydırma metriğinin yerine geçmez.
+- Günlük GitHub Actions senkronizasyonu `/api/youtube/analytics/sync` üzerinden çalışır; panelden manuel yenileme de yapılabilir.

@@ -18,7 +18,7 @@ Vercel > Settings > Environment Variables bölümüne şunları ekleyin:
 Gizli değerleri GitHub deposuna veya sohbete yazmayın. Her anahtar farklı olmalıdır.
 
 ## 2. Google Cloud
-Google Cloud projesinde YouTube Data API v3 ve YouTube Analytics API etkinleştirilmelidir. OAuth istemci türü Web application olmalı. Authorized redirect URI, Vercel'deki GOOGLE_REDIRECT_URI ile karakter karakter aynı olmalıdır. OAuth kapsamları YouTube upload, readonly ve analytics erişimidir.
+Google Cloud projesinde YouTube Data API v3 ve YouTube Analytics API etkinleştirilmelidir. OAuth istemci türü Web application olmalı. Authorized redirect URI, Vercel'deki GOOGLE_REDIRECT_URI ile karakter karakter aynı olmalıdır. OAuth kapsamları YouTube upload, readonly, `youtube.force-ssl` (kanal/video yönetim işlemleri) ve analytics readonly erişimidir. `youtube.force-ssl` izni kanal açıklaması ve anahtar kelimelerini uygulamak ve manuel onaylı yayın işlemini gerçekleştirmek için gereklidir. Yeniden bağlantı sırasında Google izin ekranını onaylayın.
 
 OAuth consent screen test modundaysa yenileme belirteçleri 7 gün sonra geçersizleşebilir. Uzun süreli otomasyon için uygulamanın yayınlama/doğrulama gereksinimlerini Google'ın güncel kurallarına göre tamamlayın.
 
@@ -28,7 +28,14 @@ Bağlı YouTube-Auto-Manager Supabase projesinde bu migration tarafımdan uygula
 ## 4. İlk giriş ve YouTube bağlantısı
 Vercel dağıtımı tamamlandıktan sonra web adresini açın. APP_ACCESS_PASSWORD ile giriş yapın ve YouTube kanalını bağlayın. Önce gizlilik ayarını Liste dışı bırakın.
 
-## 5. Android Termux
+## 5. GitHub Actions bulut çalışanı (önerilen; Termux gerekmez)
+GitHub deposunda **Settings → Secrets and variables → Actions** bölümünde şu iki secret bulunmalıdır:
+- `AUTOMATION_SECRET`: Vercel üretim ortamındaki değerle aynı olmalı.
+- `VERCEL_AUTOMATION_BYPASS_SECRET`: Vercel Deployment Protection bypass anahtarı.
+
+`.github/workflows/cloud-runner.yml` her gün 10:00 Türkiye saati civarında çalışır. Otomasyon panelde kapalıysa yalnızca durum kontrolü yapar ve video araçlarını kurmadan çıkar. Elle test için GitHub → Actions → Cloud video worker → Run workflow kullanılabilir. Gemini senaryo testi seçeneği API kotası kullanır; normal günlük akışta kapalıdır.
+
+## 6. Android Termux (isteğe bağlı eski/yerel test yöntemi)
 Termux ve Termux:API uygulamalarını aynı kaynaktan yükleyin. Termux'ta:
     pkg update -y
     pkg install -y git
@@ -71,3 +78,9 @@ Termux'ta şu komutu üç ayrı kez çalıştırın ve her çıktıyı farklı y
     openssl rand -hex 32
 
 İlk çıktı SESSION_SECRET, ikinci çıktı TOKEN_ENCRYPTION_SECRET, üçüncü çıktı AUTOMATION_SECRET içindir. SESSION_SECRET ve TOKEN_ENCRYPTION_SECRET yalnızca Vercel'de; AUTOMATION_SECRET hem Vercel'de hem Android'in özel .env dosyasında bulunur. APP_ACCESS_PASSWORD için güçlü ve benzersiz bir parola belirleyin. Hiçbir anahtarı GitHub'a veya ChatGPT sohbetine göndermeyin.
+
+
+## YouTube Reporting API (thumbnail CTR)
+Google Cloud Console'da aynı OAuth istemcisinin bulunduğu projede **YouTube Reporting API** hizmetini etkinleştirin. `yt-analytics.readonly` kapsamı, kanalın `channel_reach_basic_a1` günlük thumbnail gösterim/CTR raporunu oluşturup indirmek için kullanılır. İlk raporun hazırlanması 24 saate kadar sürebilir; bu nedenle ilk gün CTR boş görünmesi normaldir. YouTube Analytics API'nin `audienceWatchRatio` değeri 30 saniyeye en yakın retention örneği olarak gösterilir; Studio Intro metriğiyle aynı değildir. Shorts `engagedViews / views` oranı yalnızca yaklaşık etkileşim göstergesidir; API resmî kaydırıp geçme yüzdesini sağlamaz.
+
+`analytics-sync.yml` her gün 11:30 Türkiye saatinde `/api/youtube/analytics/sync` çağrısı yapar. Bu işlem yalnızca Analytics raporlarını okur ve Supabase'e kaydeder; video oluşturmaz veya yayınlamaz. Manuel yenileme yönetim panelindeki Analytics bölümünden yapılabilir.

@@ -1,3 +1,5 @@
+import { countWords, normalizeChannelKeywords, validateShortVideos } from "../lib/content-validation.js";
+import { aggregateReachRows, parseCsv, parseIsoDuration, selectThirtySecondRetention, summarizeShortsRow } from "../lib/youtube-analytics.js";
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { google } from "googleapis";
@@ -27,19 +29,93 @@ async function getChannelDetails(connection){
  const channel=result.data.items?.[0];if(!channel)throw new Error("Bağlı YouTube kanalı bulunamadı");
  return {id:channel.id,title:channel.snippet?.title||"",description:channel.snippet?.description||"",customUrl:channel.snippet?.customUrl||"",keywords:channel.brandingSettings?.channel?.keywords||"",country:channel.brandingSettings?.channel?.country||"",viewCount:channel.statistics?.viewCount||"0",subscriberCount:channel.statistics?.subscriberCount||"0",videoCount:channel.statistics?.videoCount||"0"};
 }
-async function getChannelAnalytics(connection){
+async function getChannelReachReport(client,channelId,startDate,endDate,titleMap={}){
+ const reportTypeId="channel_reach_basic_a1",db=supabase(),reporting=google.youtubereporting({version:"v1",auth:client});
+ try{
+  const {data:stored,error:storedError}=await db.from("agent_youtube_reporting_jobs").select("job_id").eq("channel_id",channelId).eq("report_type_id",reportTypeId).maybeSingle();
+  if(storedError)throw storedError;
+  let jobId=stored?.job_id||"";
+  if(!jobId){
+   const jobs=await reporting.jobs.list({});
+   const existing=(jobs.data.jobs||[]).find(job=>job.reportTypeId===reportTypeId);
+   if(existing)jobId=existing.id;
+   else{
+    const created=await reporting.jobs.create({requestBody:{reportTypeId}});
+    jobId=created.data.id;
+   }
+   if(!jobId)throw new Error("YouTube Reporting API rapor işi kimliği döndürmedi");
+   const {error}=await db.from("agent_youtube_reporting_jobs").upsert({channel_id:channelId,report_type_id:reportTypeId,job_id:jobId},{onConflict:"channel_id,report_type_id"});
+   if(error)throw error;
+  }
+  const reports=[];
+  let pageToken;
+  do{
+   const response=await reporting.jobs.reports.list({jobId,startTimeAtOrAfter:startDate+"T00:00:00Z",startTimeBefore:endDate+"T23:59:59Z",pageSize:50,...(pageToken?{pageToken}:{})});
+   reports.push(...(response.data.reports||[]));
+   pageToken=response.data.nextPageToken||undefined;
+  }while(pageToken&&reports.length<200);
+  if(!reports.length)return {status:"pending",jobId,reportCount:0,impressions:0,ctrPercent:null,videos:[],message:"Rapor işi oluşturuldu; YouTube ilk günlük reach raporunu hazırlıyor."};
+  const {token}=await client.getAccessToken();
+  if(!token)throw new Error("Reporting API erişim anahtarı alınamadı");
+  const rawRows=[];
+  let latestEnd=null;
+  for(const report of reports){
+   if(!report.downloadUrl)continue;
+   const response=await fetch(report.downloadUrl,{headers:{Authorization:"Bearer "+token}});
+   if(!response.ok)throw new Error("Reach raporu indirilemedi: HTTP "+response.status);
+   const parsed=parseCsv(await response.text());
+   rawRows.push(...parsed.rows);
+   if(report.endTime&&(!latestEnd||report.endTime>latestEnd))latestEnd=report.endTime;
+  }
+  const aggregate=aggregateReachRows(rawRows);
+  const videos=aggregate.videos.map(item=>({...item,title:titleMap[item.videoId]||item.videoId}));
+  const {error:syncError}=await db.from("agent_youtube_reporting_jobs").update({last_synced_at:new Date().toISOString(),last_report_end_time:latestEnd}).eq("channel_id",channelId).eq("report_type_id",reportTypeId);if(syncError)throw syncError;
+  return {status:videos.length?"ready":"pending",jobId,reportCount:reports.length,impressions:aggregate.impressions,ctrPercent:aggregate.ctrPercent,videos,message:videos.length?"YouTube thumbnail impressions ve CTR raporu alındı.":"Rapor dosyaları henüz video reach satırı içermiyor."};
+ }catch(error){
+  console.warn("YouTube reach report unavailable:",error.message);
+  return {status:"unavailable",jobId:null,reportCount:0,impressions:0,ctrPercent:null,videos:[],message:String(error.message||"Reporting API erişimi sağlanamadı").slice(0,240)};
+ }
+}
+async function getChannelAnalytics(connection,{force=false}={}){
  const {client}=await freshAccessToken(connection),analytics=google.youtubeAnalytics({version:"v2",auth:client});
- const end=new Date(today()+"T00:00:00Z");end.setUTCDate(end.getUTCDate()-1);
+ const end=new Date(today()+"T00:00:00Z");end.setUTCDate(end.getUTCDate()-3);
  const start=new Date(end);start.setUTCDate(start.getUTCDate()-27);
- const iso=d=>d.toISOString().slice(0,10),startDate=iso(start),endDate=iso(end);
- const summaryResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares"});
- const topResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration",dimensions:"video",sort:"-views",maxResults:10});
+ const iso=d=>d.toISOString().slice(0,10),startDate=iso(start),endDate=iso(end),db=supabase();
+ const {data:cached,error:cacheError}=await db.from("agent_video_analytics").select("summary,top_videos,created_at").eq("snapshot_date",endDate).eq("channel_id",connection.channel_id).maybeSingle();
+ if(cacheError)throw cacheError;
+ if(!force&&cached&&Date.now()-new Date(cached.created_at).getTime()<12*60*60*1000)return {startDate,endDate,summary:cached.summary,topVideos:cached.top_videos,cached:true};
+ const [summaryResult,topResult]=await Promise.all([
+  analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares"}),
+  analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration",dimensions:"video",sort:"-views",maxResults:10})
+ ]);
+ let shortsResult={data:{columnHeaders:[],rows:[]}},shortsError="";
+ try{shortsResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,engagedViews,estimatedMinutesWatched",dimensions:"creatorContentType"});}
+ catch(error){shortsError=String(error.message||"Shorts raporu alınamadı").slice(0,180);}
  const summary={headers:summaryResult.data.columnHeaders||[],rows:summaryResult.data.rows||[]};
- const rawRows=topResult.data.rows||[],videoIds=rawRows.map(row=>row[0]).filter(Boolean);let titleMap={};if(videoIds.length){const yt=google.youtube({version:"v3",auth:client});const detail=await yt.videos.list({part:["snippet"],id:videoIds});for(const item of detail.data.items||[])titleMap[item.id]=item.snippet?.title||item.id;}const topVideos={headers:[...(topResult.data.columnHeaders||[]).slice(0,1),{name:"title"},...(topResult.data.columnHeaders||[]).slice(1)],rows:rawRows.map(row=>[row[0],titleMap[row[0]]||row[0],...row.slice(1)])};
- const db=supabase();
- const {error}=await db.from("agent_video_analytics").upsert({snapshot_date:endDate,channel_id:connection.channel_id,summary,top_videos:topVideos},{onConflict:"snapshot_date,channel_id"});
+ const rawRows=topResult.data.rows||[],videoIds=rawRows.map(row=>row[0]).filter(Boolean);let titleMap={},durationMap={};
+ if(videoIds.length){
+  const yt=google.youtube({version:"v3",auth:client});
+  const detail=await yt.videos.list({part:["snippet","contentDetails"],id:videoIds});
+  for(const item of detail.data.items||[]){titleMap[item.id]=item.snippet?.title||item.id;durationMap[item.id]=parseIsoDuration(item.contentDetails?.duration);}
+ }
+ const topVideos={headers:[...(topResult.data.columnHeaders||[]).slice(0,1),{name:"title"},...(topResult.data.columnHeaders||[]).slice(1)],rows:rawRows.map(row=>[row[0],titleMap[row[0]]||row[0],...row.slice(1)])};
+ const shorts=summarizeShortsRow(shortsResult.data.columnHeaders||[],shortsResult.data.rows||[]);if(!shorts.available&&shortsError)shorts.reason=shortsError;
+ const reach=await getChannelReachReport(client,connection.channel_id,startDate,endDate,titleMap);
+ const retentionVideos=await Promise.all(videoIds.slice(0,10).map(async videoId=>{
+  const durationSeconds=durationMap[videoId]||0;
+  if(durationSeconds<60)return {videoId,title:titleMap[videoId]||videoId,durationSeconds,available:false,reason:"30 saniye raporu için video en az 60 saniye olmalı"};
+  try{
+   const result=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,dimensions:"elapsedVideoTimeRatio",metrics:"audienceWatchRatio,relativeRetentionPerformance",filters:"video=="+videoId});
+   const sampled=selectThirtySecondRetention({headers:result.data.columnHeaders||[],rows:result.data.rows||[]},durationSeconds);
+   return {videoId,title:titleMap[videoId]||videoId,durationSeconds,available:Boolean(sampled),...(sampled||{}),...(!sampled?{reason:"Bu video için yeterli izleyici tutma verisi henüz yok"}:{})};
+  }catch(error){return {videoId,title:titleMap[videoId]||videoId,durationSeconds,available:false,reason:String(error.message||"Retention raporu alınamadı").slice(0,180)};}
+ }));
+ summary.shorts=shorts;
+ summary.reach=reach;
+ topVideos.retention=retentionVideos;
+ const {error}=await db.from("agent_video_analytics").upsert({snapshot_date:endDate,channel_id:connection.channel_id,summary,top_videos:topVideos,created_at:new Date().toISOString()},{onConflict:"snapshot_date,channel_id"});
  if(error)throw error;
- return {startDate,endDate,summary,topVideos};
+ return {startDate,endDate,summary,topVideos,cached:false};
 }
 async function generateScript(topic,language,settings,trends,analytics){
  const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
@@ -48,13 +124,13 @@ async function generateScript(topic,language,settings,trends,analytics){
  const minimumWords=Math.ceil(targetMinutes*140);
  const prompt=`Return ONLY valid JSON. Create a complete, high-retention original YouTube documentary package.
 Language: ${language==="tr"?"Turkish":"English"}. Topic: ${topic}. Target duration: ${targetMinutes} minutes. Required spoken narration: at least ${minimumWords} words; aim for ${targetWords}-${targetWords+150} words. This word count applies to the combined narration fields in scenes, not metadata.
-Channel content pillars: ${JSON.stringify(settings.content_pillars||[])}. Channel SEO keywords: ${JSON.stringify(settings.seo_keywords||[])}. Trend signals: ${JSON.stringify(trends).slice(0,5000)}. Recent channel analytics: ${JSON.stringify(analytics).slice(0,2500)}.
+Channel content pillars: ${JSON.stringify(settings.content_pillars||[])}. Channel SEO keywords: ${JSON.stringify(settings.seo_keywords||[])}. Trend signals are research leads only; never copy competitor titles, scripts, or distinctive phrasing. Use them to identify audience interest and create a genuinely original angle. Content pillar: ${settings.active_pillar||settings.content_pillars?.[0]||"general curiosity"}. Trend signals: ${JSON.stringify(trends).slice(0,5000)}. Recent channel analytics: ${JSON.stringify(analytics).slice(0,2500)}.
 JSON schema: {"topic":string,"title":string,"description":string,"short_title":string,"short_description":string,"tags":string[],"thumbnail_text":string,"pinned_comment":string,"long_script":string,"short_script":string,"scenes":[{"narration":string,"visual_query":string}],"short_scenes":[{"narration":string,"visual_query":string}]}.
 Write the FULL spoken script in 28-36 substantial narration scenes. Each scene should usually contain 40-65 spoken words and a distinct visual_query. The combined scenes narration MUST be at least ${minimumWords} words. Do not provide an outline, summary, placeholders, or a shortened version. Continue developing the topic until the minimum is reached. Make the first 10 seconds compelling, structure the story with a clear opening, detailed development, transitions and satisfying conclusion. Write original, factual, advertiser-safe content; avoid unsupported claims, fabricated facts, copyrighted scripts and celebrity impersonation. SEO rules: use a clear human-readable title with the main search phrase naturally near the beginning; no keyword stuffing or misleading clickbait. Put the topic and useful context in the first two description lines, add a concise value summary, natural related search phrases, 3 relevant hashtags at the end, and a useful viewer question. Use 8-15 relevant tags only when they genuinely describe the video. Thumbnail text should be 2-5 short words, readable on mobile, and create curiosity without repeating the full title. Include a pinned_comment field with one specific discussion question. long_script must contain the same complete narration. Shorts must be self-contained, have distinct hooks and unique descriptions, and include the related long-video URL.`;
  for(const model of modelList){const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.65,maxOutputTokens:8192}})});const data=await r.json().catch(()=>({}));if(r.ok){const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";try{return JSON.parse(raw.replace(/^\`\`\`json\s*/,"").replace(/\`\`\`$/,""));}catch{throw new Error("Gemini geçerli JSON döndürmedi");}}const apiError=String(data.error?.message||"");const retryable=[429,404,503].includes(r.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(apiError);if(!retryable)throw new Error(apiError||"Gemini isteği başarısız");}
  throw new Error("Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
-function countSpokenWords(script){return (script.scenes||[]).map(scene=>scene.narration||"").join(" ").trim().split(/\s+/).filter(Boolean).length;}
+function countSpokenWords(script){return countWords((script.scenes||[]).map(scene=>scene.narration||"").join(" "));}
 async function completeLongScript(script,topic,language,settings){
  const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140);
  for(let attempt=0;attempt<2;attempt++){
@@ -86,16 +162,25 @@ async function completeLongScript(script,topic,language,settings){
  return {script,spokenWords,sceneCount,minimumWords};
 }
 async function generateShorts(topic,language,settings,longScript,longVideoId){
- const prompt=`Return ONLY valid JSON. Create exactly 4 distinct, original, self-contained YouTube Shorts based on this long-form video topic: ${topic}. Language: ${language==="tr"?"Turkish":"English"}. Each short should be ${settings.shorts_seconds} seconds, have a different hook/angle, and not repeat the same facts. Include 3-5 narration scenes per Short. Do not invent facts. Long video script context: ${String(longScript?.long_script||"").slice(0,9000)}.
-JSON schema: {"topic":string,"short_videos":[{"title":string,"description":string,"scenes":[{"narration":string,"visual_query":string}]}]}. Exactly 4 items. Make hooks strong in first 2 seconds. Descriptions should include this related full video URL: https://www.youtube.com/watch?v=${longVideoId}. `;
- const model=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite",url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
- const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.8}})});
- const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error?.message||"Shorts senaryosu üretilemedi");
- const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
- let parsed;try{parsed=JSON.parse(raw.replace(/^\`\`\`json\s*/,"").replace(/\`\`\`$/,""));}catch{throw new Error("Gemini Shorts JSON çıktısı geçersiz");}
- if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4)throw new Error("Gemini tam olarak 4 Shorts üretmedi; yeniden deneyin");
- const minimumShortWords=Math.ceil(Number(settings.shorts_seconds||45)*2.5);
- for(let i=0;i<parsed.short_videos.length;i++){const words=(parsed.short_videos[i].scenes||[]).map(scene=>scene.narration||"").join(" ").trim().split(/\s+/).filter(Boolean).length;if(words<minimumShortWords)throw new Error(`Shorts ${i+1} senaryosu kısa: ${words} kelime / en az ${minimumShortWords} kelime gerekli`);}
+ const seconds=Number(settings.shorts_seconds||45),minimumShortWords=Math.ceil(seconds*2.5),relatedUrl="https://www.youtube.com/watch?v="+longVideoId;
+ const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
+ const prompt=`Return ONLY valid JSON. Create exactly 4 distinct, original, self-contained YouTube Shorts based on this long-form video topic: ${topic}. Language: ${language==="tr"?"Turkish":"English"}. Each short should target ${seconds} seconds and contain at least ${minimumShortWords} spoken words. Give each a different hook and angle; do not repeat the same facts. Include 3-5 narration scenes per Short, each with narration and a distinct visual_query. Do not invent facts. Long video script context: ${String(longScript?.long_script||"").slice(0,9000)}.
+JSON schema: {"topic":string,"short_videos":[{"title":string,"description":string,"scenes":[{"narration":string,"visual_query":string}]}]}. Exactly 4 items. Titles must be distinct and concise. Hooks must be strong in the first 2 seconds. Descriptions should include this related full video URL: ${relatedUrl}. `;
+ let parsed=null,lastError="";
+ for(const model of modelList){
+  const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.75,maxOutputTokens:8192}})});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok){lastError=String(data.error?.message||"HTTP "+r.status);const retryable=[429,404,503].includes(r.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);if(retryable)continue;throw new Error(lastError);}
+  const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
+  try{parsed=JSON.parse(raw.replace(/^```json\s*/,"").replace(/```$/,""));}catch{lastError="Gemini Shorts JSON çıktısı geçersiz";continue;}
+  if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4){lastError="Gemini tam olarak 4 Shorts üretmedi";parsed=null;continue;}
+  const validation=validateShortVideos(parsed.short_videos,seconds);
+  if(!validation.valid){lastError=validation.error;parsed=null;continue;}
+  for(const item of parsed.short_videos){item.title=String(item.title).trim().slice(0,95);item.description=String(item.description||"").trim().slice(0,4500);if(!item.description.includes(relatedUrl))item.description=(item.description+"\n\nİlgili uzun video: "+relatedUrl).trim();}
+  break;
+ }
+ if(!parsed)throw new Error(lastError||"Shorts üretimi yedek modellerle tamamlanamadı");
  return parsed;
 }
 
@@ -105,13 +190,28 @@ export default async function handler(req,res){
   if(path==="health"&&req.method==="GET"){const e=process.env;return json(res,200,{ok:true,service:"youtube-auto-agent",database:Boolean(e.SUPABASE_URL&&(e.SUPABASE_SERVICE_ROLE_KEY||e.SUPABASE_SECRET_KEY)),ai:Boolean(e.GEMINI_API_KEY),youtube:Boolean(e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&e.TOKEN_ENCRYPTION_SECRET),automation:Boolean(e.AUTOMATION_SECRET),runner:"github-actions-cloud"});}
   if(path==="auth/login"&&req.method==="POST"){const b=await getBody(req);if(!process.env.APP_ACCESS_PASSWORD||!process.env.SESSION_SECRET)return json(res,503,{ok:false,error:"APP_ACCESS_PASSWORD ve SESSION_SECRET ayarlanmalı"});if(!timingSafe(b.password,process.env.APP_ACCESS_PASSWORD))return json(res,401,{ok:false,error:"Parola hatalı"});setSession(res);return json(res,200,{ok:true});}
   if(path==="auth/logout"&&req.method==="POST"){res.setHeader("Set-Cookie","yaa_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");return json(res,200,{ok:true});}
-  if(path==="youtube/connect"&&req.method==="GET"){if(!requireSession(req,res))return;if(!process.env.SESSION_SECRET)return json(res,503,{ok:false,error:"SESSION_SECRET ayarlanmamış"});const payload=Date.now()+"."+crypto.randomBytes(24).toString("hex");const state=payload+"."+hmac("oauth:"+payload);const c=oauth();return redirect(res,c.generateAuthUrl({access_type:"offline",prompt:"consent",scope:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/yt-analytics.readonly"],state}));}
-  if(path==="youtube/callback"&&req.method==="GET"){const u=new URL(req.url,"https://local.invalid"),state=u.searchParams.get("state"),code=u.searchParams.get("code");const parts=String(state||"").split("."),issuedAt=Number(parts[0]),payload=parts.length===3?parts[0]+"."+parts[1]:"";const validState=parts.length===3&&Number.isFinite(issuedAt)&&issuedAt<=Date.now()+30000&&Date.now()-issuedAt<=10*60*1000&&timingSafe(parts[2],hmac("oauth:"+payload));if(!validState||!code)return json(res,400,{ok:false,error:"OAuth state doğrulanamadı veya süresi doldu. Lütfen bağlantıyı yeniden başlatın."});const c=oauth(),{tokens}=await c.getToken(code);if(!tokens.refresh_token)return json(res,400,{ok:false,error:"Google refresh token vermedi. Google hesabı erişimini kaldırıp yeniden bağlayın."});c.setCredentials(tokens);const yt=google.youtube({version:"v3",auth:c});const ch=await yt.channels.list({part:["snippet"],mine:true});const channel=ch.data.items?.[0];if(!channel)return json(res,400,{ok:false,error:"YouTube kanalı bulunamadı"});const db=supabase(),encrypted=encryptToken(tokens.refresh_token);const {error:delError}=await db.from("agent_youtube_connections").delete().neq("id","00000000-0000-0000-0000-000000000000");if(delError)throw delError;const {error}=await db.from("agent_youtube_connections").insert({...encrypted,channel_id:channel.id,channel_title:channel.snippet?.title,scopes:(tokens.scope||"").split(" ")});if(error)throw error;return redirect(res,"/?youtube=connected");}
+  if(path==="youtube/connect"&&req.method==="GET"){if(!requireSession(req,res))return;if(!process.env.SESSION_SECRET)return json(res,503,{ok:false,error:"SESSION_SECRET ayarlanmamış"});const payload=Date.now()+"."+crypto.randomBytes(24).toString("hex");const state=payload+"."+hmac("oauth:"+payload);const c=oauth();return redirect(res,c.generateAuthUrl({access_type:"offline",prompt:"consent",scope:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/youtube.force-ssl","https://www.googleapis.com/auth/yt-analytics.readonly"],state}));}
+  if(path==="youtube/callback"&&req.method==="GET"){const u=new URL(req.url,"https://local.invalid"),state=u.searchParams.get("state"),code=u.searchParams.get("code");const parts=String(state||"").split("."),issuedAt=Number(parts[0]),payload=parts.length===3?parts[0]+"."+parts[1]:"";const validState=parts.length===3&&Number.isFinite(issuedAt)&&issuedAt<=Date.now()+30000&&Date.now()-issuedAt<=10*60*1000&&timingSafe(parts[2],hmac("oauth:"+payload));if(!validState||!code)return json(res,400,{ok:false,error:"OAuth state doğrulanamadı veya süresi doldu. Lütfen bağlantıyı yeniden başlatın."});const c=oauth(),{tokens}=await c.getToken(code);if(!tokens.refresh_token)return json(res,400,{ok:false,error:"Google refresh token vermedi. Google hesabı erişimini kaldırıp yeniden bağlayın."});c.setCredentials(tokens);const yt=google.youtube({version:"v3",auth:c});const ch=await yt.channels.list({part:["snippet"],mine:true});const channel=ch.data.items?.[0];if(!channel)return json(res,400,{ok:false,error:"YouTube kanalı bulunamadı"});const db=supabase(),encrypted=encryptToken(tokens.refresh_token);const {data:savedConnection,error}=await db.from("agent_youtube_connections").insert({...encrypted,channel_id:channel.id,channel_title:channel.snippet?.title,scopes:(tokens.scope||"").split(" ")}).select("id").single();if(error)throw error;const {error:cleanupError}=await db.from("agent_youtube_connections").delete().neq("id",savedConnection.id);if(cleanupError)console.warn("Eski YouTube bağlantısı temizlenemedi:",cleanupError.message);return redirect(res,"/?youtube=connected");}
   if(path==="youtube/status"&&req.method==="GET"){if(!requireSession(req,res))return;const row=await getConnection(supabase());return json(res,200,{connected:Boolean(row),channelTitle:row?.channel_title||null});}
-  if(path==="youtube/channel"&&req.method==="GET"){if(!requireSession(req,res))return;const connection=await getConnection(supabase());if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});const channel=await getChannelDetails(connection);return json(res,200,{channel});}
+  if(path==="youtube/channel"&&req.method==="GET"){if(!requireSession(req,res))return;const connection=await getConnection(supabase());if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});const channel=await getChannelDetails(connection);const scopes=connection.scopes||[];return json(res,200,{channel,canUpdateMetadata:scopes.some(x=>["https://www.googleapis.com/auth/youtube.force-ssl","https://www.googleapis.com/auth/youtube","https://www.googleapis.com/auth/youtubepartner"].includes(x))});}
+  if(path==="youtube/channel-seo"&&req.method==="POST"){
+   if(!requireSession(req,res))return;const b=await getBody(req);if(b.confirm!==true)return json(res,400,{ok:false,error:"Kanal SEO değişikliği için açık onay gerekli"});
+   const db=supabase(),connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});
+   const scopes=connection.scopes||[];if(!scopes.some(x=>["https://www.googleapis.com/auth/youtube.force-ssl","https://www.googleapis.com/auth/youtube","https://www.googleapis.com/auth/youtubepartner"].includes(x)))return json(res,409,{ok:false,error:"Kanal yönetim izni eksik. YouTube kanalını yeniden bağlayıp istenen ek izni onaylayın."});
+   const {data:draft,error:draftError}=await db.from("agent_channel_seo").select("description_draft,keywords").eq("id",true).single();if(draftError)throw draftError;
+   const description=String(draft.description_draft||"").trim().slice(0,1000),keywords=normalizeChannelKeywords(draft.keywords),joined=keywords.join(" ");
+   if(!description&&!joined)return json(res,400,{ok:false,error:"Uygulanacak kanal açıklaması veya anahtar kelime bulunamadı"});
+   const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
+   const current=await yt.channels.list({part:["brandingSettings"],id:[connection.channel_id]});const channel=current.data.items?.[0];if(!channel||channel.id!==connection.channel_id)return json(res,409,{ok:false,error:"Bağlı kanal doğrulanamadı"});
+   const existing=channel.brandingSettings?.channel||{};const brandingChannel={...existing,description,keywords:joined};
+   const updated=await yt.channels.update({part:["brandingSettings"],requestBody:{id:connection.channel_id,brandingSettings:{channel:brandingChannel}}});
+   return json(res,200,{ok:true,channelId:connection.channel_id,description:updated.data.brandingSettings?.channel?.description||description,keywords:updated.data.brandingSettings?.channel?.keywords||joined,appliedAt:new Date().toISOString()});
+  }
   if(path==="youtube/analytics"&&req.method==="GET"){if(!requireSession(req,res))return;const connection=await getConnection(supabase());if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});const analytics=await getChannelAnalytics(connection);return json(res,200,analytics);}
+  if(path==="youtube/analytics/refresh"&&req.method==="POST"){if(!requireSession(req,res))return;const connection=await getConnection(supabase());if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});const analytics=await getChannelAnalytics(connection,{force:true});return json(res,200,analytics);}
+  if(path==="youtube/analytics/sync"&&req.method==="POST"){if(!requireAutomation(req,res))return;const connection=await getConnection(supabase());if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});const analytics=await getChannelAnalytics(connection,{force:true});return json(res,200,{ok:true,channelId:connection.channel_id,startDate:analytics.startDate,endDate:analytics.endDate,cached:analytics.cached,reachStatus:analytics.summary?.reach?.status,retentionVideos:analytics.topVideos?.retention?.length||0,shortsAvailable:Boolean(analytics.summary?.shorts?.available)});}
   if(path==="seo/settings"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_channel_seo").select("*").eq("id",true).single();if(error)throw error;return json(res,200,data);}
-  if(path==="seo/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),description=String(b.description_draft||"").slice(0,1000),rawKeywords=Array.isArray(b.keywords)?b.keywords.map(x=>String(x).trim().replace(/\s+/g," ").slice(0,80)).filter(Boolean).slice(0,30):[],keywords=[];let keywordLength=0;for(const word of rawKeywords){const next=keywordLength+(keywords.length?1:0)+word.length;if(next>500)break;keywords.push(word);keywordLength=next;}const pillars=Array.isArray(b.content_pillars)?b.content_pillars.map(x=>String(x).trim().slice(0,100)).filter(Boolean).slice(0,12):[];const {data,error}=await supabase().from("agent_channel_seo").upsert({id:true,description_draft:description,keywords,content_pillars:pillars,updated_at:new Date().toISOString()}).select("*").single();if(error)throw error;return json(res,200,data);}
+  if(path==="seo/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),description=String(b.description_draft||"").slice(0,1000),keywords=normalizeChannelKeywords(b.keywords),pillars=Array.isArray(b.content_pillars)?b.content_pillars.map(x=>String(x).trim().slice(0,100)).filter(Boolean).slice(0,12):[];const {data,error}=await supabase().from("agent_channel_seo").upsert({id:true,description_draft:description,keywords,content_pillars:pillars,updated_at:new Date().toISOString()}).select("*").single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/settings"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("*").eq("id",true).single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),db=supabase();if(b.enabled&&(!process.env.AUTOMATION_SECRET||!process.env.GEMINI_API_KEY||!process.env.TOKEN_ENCRYPTION_SECRET))return json(res,400,{ok:false,error:"Otomasyon için API anahtarları eksik"});const {data:current,error:currentError}=await db.from("agent_automation_settings").select("enabled").eq("id",true).single();if(currentError)throw currentError;const patch={enabled:Boolean(b.enabled),visibility:"unlisted",language_mode:["alternating","tr","en"].includes(b.language_mode)?b.language_mode:"alternating",updated_at:new Date().toISOString()};if(b.enabled&&!current.enabled)patch.schedule_start_date=nextScheduledDate();const {data,error}=await db.from("agent_automation_settings").upsert({id:true,...patch}).select("*").single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/test-script"&&req.method==="POST"){
@@ -127,6 +227,7 @@ export default async function handler(req,res){
    const valid=sceneCount>=20&&spokenWords>=minimumWords;
    return json(res,200,{ok:true,testOnly:true,uploadAttempted:false,jobCreated:false,valid,topic:script.topic||topic,language,sceneCount,spokenWords,minimumWords,script});
   }
+  if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"unlisted"});}
   if(path==="automation/prepare"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    const db=supabase(),{data:settings,error:se}=await db.from("agent_automation_settings").select("*").eq("id",true).single();
@@ -138,13 +239,14 @@ export default async function handler(req,res){
    const language=settings.language_mode==="alternating"?(cycleIndex%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
    const {data:existing}=await db.from("agent_automation_jobs").select("*").eq("job_date",date).eq("language",language).maybeSingle();
    if(existing&&existing.status==="failed")return json(res,409,{ok:false,error:"Önceki üretimde hata var. Yinelenen yükleme oluşmaması için otomatik tekrar durduruldu; hata kaydını inceleyin.",jobId:existing.id});
-   if(existing&&["uploaded","awaiting_approval","publishing","published"].includes(existing.status))return json(res,200,{ok:true,alreadyDone:true,jobId:existing.id,status:existing.status,contentType:existing.content_type});
+   if(existing&&["prepared","rendering"].includes(existing.status))return json(res,409,{ok:false,error:"Bu tarihin üretimi zaten başlatılmış ancak tamamlanmamış. Yinelenen yüklemeyi önlemek için otomatik tekrar durduruldu; önce YouTube ve iş kaydı kontrol edilmeli.",jobId:existing.id,status:existing.status});
+   if(existing&&["uploaded","awaiting_approval","publishing","published","rejected"].includes(existing.status))return json(res,200,{ok:true,alreadyDone:true,jobId:existing.id,status:existing.status,contentType:existing.content_type});
    const {client,accessToken}=await freshAccessToken(connection);const yt=google.youtube({version:"v3",auth:client});
    const {data:seoData,error:seoError}=await db.from("agent_channel_seo").select("keywords,content_pillars").eq("id",true).maybeSingle();if(seoError)throw seoError;const contentSettings={...settings,seo_keywords:seoData?.keywords||[],content_pillars:seoData?.content_pillars||[]};
-   let trends=[];try{const english=language==="en";const sr=await yt.search.list({part:["snippet"],q:english?"AI science technology space mystery":"yapay zeka bilim teknoloji uzay gizem",type:["video"],order:"viewCount",publishedAfter:new Date(Date.now()-7*86400000).toISOString(),maxResults:8,regionCode:english?"US":"TR",relevanceLanguage:english?"en":"tr"});trends=(sr.data.items||[]).map(x=>({title:x.snippet?.title,channel:x.snippet?.channelTitle,language:english?"en":"tr"}));}catch(e){trends=[{note:"Trend araması kullanılamadı",reason:e.message.slice(0,120)}];}
+   let trends=[];const english=language==="en",pillars=contentSettings.content_pillars||[],pillar=pillars.length?pillars[cycleIndex%pillars.length]:(english?"Science and space":"Bilim ve uzay"),query=english?({ "Bilim ve uzay":"science space discoveries", "Yapay zekâ ve teknoloji":"artificial intelligence technology", "Tarih ve gizem":"history mysteries", "Psikoloji ve şaşırtıcı bilgiler":"psychology surprising facts"}[pillar]||pillar):pillar;contentSettings.active_pillar=pillar;try{const sr=await yt.search.list({part:["snippet"],q:query,type:["video"],order:"viewCount",publishedAfter:new Date(Date.now()-7*86400000).toISOString(),maxResults:10,regionCode:english?"US":"TR",relevanceLanguage:english?"en":"tr"});trends=(sr.data.items||[]).map(x=>({title:x.snippet?.title,channel:x.snippet?.channelTitle,language:english?"en":"tr",pillar}));}catch(e){trends=[{note:"Trend araması kullanılamadı",reason:e.message.slice(0,120),pillar}];}
    let script,sourceLongVideoId=null,topic;
    if(contentType==="long"){
-    topic=trends[0]?.title||(language==="en"?"A surprising story from science, technology and space":"Bilim, teknoloji ve uzay dünyasından şaşırtıcı bir hikâye");
+    const {data:recentTopics}=await db.from("agent_automation_jobs").select("topic").eq("language",language).gte("job_date",new Date(Date.now()-30*86400000).toISOString().slice(0,10)).limit(30);const recentSet=new Set((recentTopics||[]).map(x=>String(x.topic||"").trim().toLocaleLowerCase(language==="tr"?"tr":"en")));const freshTrend=trends.find(x=>x.title&&!recentSet.has(String(x.title).trim().toLocaleLowerCase(language==="tr"?"tr":"en")));topic=freshTrend?.title||(language==="en"?"An original investigation into "+pillar:"Yeni bir bakışla "+pillar+" dünyası");
     let channelAnalytics=[];try{channelAnalytics=await getChannelAnalytics(connection);}catch(e){channelAnalytics=[{note:"Kanal analitiği bu üretimde alınamadı",reason:String(e.message||e).slice(0,120)}];}
     script=await generateScript(topic,language,contentSettings,trends,channelAnalytics);
     const completed=await completeLongScript(script,topic,language,settings);script=completed.script;
@@ -154,9 +256,9 @@ export default async function handler(req,res){
     sourceLongVideoId=source.long_video_id;topic=source.topic;
     script=await generateShorts(topic,language,settings,source.script_json,sourceLongVideoId);
    }
-   const job={job_date:date,language,topic:script.topic||topic,content_type:contentType,source_long_video_id:sourceLongVideoId,cycle_day:cycleDay,status:"prepared",script_json:script,updated_at:new Date().toISOString()};
-   const {data:saved,error:je}=await db.from("agent_automation_jobs").upsert(job,{onConflict:"job_date,language"}).select("id,job_date,language,topic,status,content_type,source_long_video_id,cycle_day").single();
-   if(je)throw je;return json(res,200,{ok:true,job:saved,script,accessToken,contentType,sourceLongVideoId,visibility:"unlisted",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||10)*60:Number(settings.shorts_seconds||45)});
+   const job={job_date:date,language,topic:script.topic||topic,content_type:contentType,source_long_video_id:sourceLongVideoId,cycle_day:cycleDay,status:"rendering",script_json:script,updated_at:new Date().toISOString()};
+   const {data:saved,error:je}=await db.from("agent_automation_jobs").insert(job).select("id,job_date,language,topic,status,content_type,source_long_video_id,cycle_day").single();
+   if(je?.code==="23505")return json(res,409,{ok:false,error:"Bu tarih için başka bir çalışan üretimi başlattı. Yinelenen video engellendi."});if(je)throw je;return json(res,200,{ok:true,job:saved,script,accessToken,contentType,sourceLongVideoId,visibility:"unlisted",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||10)*60:Number(settings.shorts_seconds||45)});
   }
   if(path==="automation/jobs"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_automation_jobs").select("id,job_date,language,topic,status,content_type,long_video_id,short_video_id,short_video_ids,source_long_video_id,error_message,script_json,created_at,updated_at,approved_at,published_at,rejection_reason").order("created_at",{ascending:false}).limit(30);if(error)throw error;return json(res,200,{jobs:data||[]});}
   if(path==="automation/publish"&&req.method==="POST"){
