@@ -1,3 +1,4 @@
+import { countWords, normalizeChannelKeywords, validateShortVideos } from "../lib/content-validation.js";
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { google } from "googleapis";
@@ -56,7 +57,7 @@ Write the FULL spoken script in 28-36 substantial narration scenes. Each scene s
  for(const model of modelList){const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.65,maxOutputTokens:8192}})});const data=await r.json().catch(()=>({}));if(r.ok){const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";try{return JSON.parse(raw.replace(/^\`\`\`json\s*/,"").replace(/\`\`\`$/,""));}catch{throw new Error("Gemini geçerli JSON döndürmedi");}}const apiError=String(data.error?.message||"");const retryable=[429,404,503].includes(r.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(apiError);if(!retryable)throw new Error(apiError||"Gemini isteği başarısız");}
  throw new Error("Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
-function countSpokenWords(script){return (script.scenes||[]).map(scene=>scene.narration||"").join(" ").trim().split(/\s+/).filter(Boolean).length;}
+function countSpokenWords(script){return countWords((script.scenes||[]).map(scene=>scene.narration||"").join(" "));}
 async function completeLongScript(script,topic,language,settings){
  const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140);
  for(let attempt=0;attempt<2;attempt++){
@@ -101,19 +102,9 @@ JSON schema: {"topic":string,"short_videos":[{"title":string,"description":strin
   const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
   try{parsed=JSON.parse(raw.replace(/^```json\s*/,"").replace(/```$/,""));}catch{lastError="Gemini Shorts JSON çıktısı geçersiz";continue;}
   if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4){lastError="Gemini tam olarak 4 Shorts üretmedi";parsed=null;continue;}
-  const titles=new Set();
-  let invalid="";
-  for(let i=0;i<parsed.short_videos.length;i++){
-   const item=parsed.short_videos[i],scenes=Array.isArray(item.scenes)?item.scenes:[];
-   const words=scenes.map(scene=>String(scene.narration||"")).join(" ").trim().split(/\s+/).filter(Boolean).length;
-   const title=String(item.title||"").trim().slice(0,95);
-   if(!title||titles.has(title.toLocaleLowerCase(language==="tr"?"tr":"en"))){invalid="Shorts başlıkları boş veya tekrarlı";break;}
-   titles.add(title.toLocaleLowerCase(language==="tr"?"tr":"en"));
-   if(scenes.length<3||scenes.length>5||scenes.some(scene=>!String(scene.narration||"").trim()||!String(scene.visual_query||"").trim())){invalid="Shorts "+(i+1)+" sahne yapısı geçersiz";break;}
-   if(words<minimumShortWords){invalid="Shorts "+(i+1)+" senaryosu kısa: "+words+" kelime / en az "+minimumShortWords+" kelime gerekli";break;}
-   item.title=title;item.description=String(item.description||"").trim().slice(0,4500);if(!item.description.includes(relatedUrl))item.description=(item.description+"\n\nİlgili uzun video: "+relatedUrl).trim();
-  }
-  if(invalid){lastError=invalid;parsed=null;continue;}
+  const validation=validateShortVideos(parsed.short_videos,seconds);
+  if(!validation.valid){lastError=validation.error;parsed=null;continue;}
+  for(const item of parsed.short_videos){item.title=String(item.title).trim().slice(0,95);item.description=String(item.description||"").trim().slice(0,4500);if(!item.description.includes(relatedUrl))item.description=(item.description+"\n\nİlgili uzun video: "+relatedUrl).trim();}
   break;
  }
  if(!parsed)throw new Error(lastError||"Shorts üretimi yedek modellerle tamamlanamadı");
@@ -135,7 +126,7 @@ export default async function handler(req,res){
    const db=supabase(),connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});
    const scopes=connection.scopes||[];if(!scopes.some(x=>["https://www.googleapis.com/auth/youtube.force-ssl","https://www.googleapis.com/auth/youtube","https://www.googleapis.com/auth/youtubepartner"].includes(x)))return json(res,409,{ok:false,error:"Kanal yönetim izni eksik. YouTube kanalını yeniden bağlayıp istenen ek izni onaylayın."});
    const {data:draft,error:draftError}=await db.from("agent_channel_seo").select("description_draft,keywords").eq("id",true).single();if(draftError)throw draftError;
-   const description=String(draft.description_draft||"").trim().slice(0,1000),keywords=(Array.isArray(draft.keywords)?draft.keywords:[]).map(x=>String(x).trim().replace(/["\\]/g,"").replace(/\s+/g," ")).filter(Boolean).slice(0,30);let joined="",length=0;for(const word of keywords){const next=length+(joined?" ":"").length+word.length;if(next>500)break;joined+=(joined?" ":"")+word;length=next;}
+   const description=String(draft.description_draft||"").trim().slice(0,1000),keywords=normalizeChannelKeywords(draft.keywords),joined=keywords.join(" ");
    if(!description&&!joined)return json(res,400,{ok:false,error:"Uygulanacak kanal açıklaması veya anahtar kelime bulunamadı"});
    const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
    const current=await yt.channels.list({part:["brandingSettings"],id:[connection.channel_id]});const channel=current.data.items?.[0];if(!channel||channel.id!==connection.channel_id)return json(res,409,{ok:false,error:"Bağlı kanal doğrulanamadı"});
@@ -145,7 +136,7 @@ export default async function handler(req,res){
   }
   if(path==="youtube/analytics"&&req.method==="GET"){if(!requireSession(req,res))return;const connection=await getConnection(supabase());if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});const analytics=await getChannelAnalytics(connection);return json(res,200,analytics);}
   if(path==="seo/settings"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_channel_seo").select("*").eq("id",true).single();if(error)throw error;return json(res,200,data);}
-  if(path==="seo/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),description=String(b.description_draft||"").slice(0,1000),rawKeywords=Array.isArray(b.keywords)?b.keywords.map(x=>String(x).trim().replace(/\s+/g," ").slice(0,80)).filter(Boolean).slice(0,30):[],keywords=[];let keywordLength=0;for(const word of rawKeywords){const next=keywordLength+(keywords.length?1:0)+word.length;if(next>500)break;keywords.push(word);keywordLength=next;}const pillars=Array.isArray(b.content_pillars)?b.content_pillars.map(x=>String(x).trim().slice(0,100)).filter(Boolean).slice(0,12):[];const {data,error}=await supabase().from("agent_channel_seo").upsert({id:true,description_draft:description,keywords,content_pillars:pillars,updated_at:new Date().toISOString()}).select("*").single();if(error)throw error;return json(res,200,data);}
+  if(path==="seo/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),description=String(b.description_draft||"").slice(0,1000),keywords=normalizeChannelKeywords(b.keywords),pillars=Array.isArray(b.content_pillars)?b.content_pillars.map(x=>String(x).trim().slice(0,100)).filter(Boolean).slice(0,12):[];const {data,error}=await supabase().from("agent_channel_seo").upsert({id:true,description_draft:description,keywords,content_pillars:pillars,updated_at:new Date().toISOString()}).select("*").single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/settings"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("*").eq("id",true).single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),db=supabase();if(b.enabled&&(!process.env.AUTOMATION_SECRET||!process.env.GEMINI_API_KEY||!process.env.TOKEN_ENCRYPTION_SECRET))return json(res,400,{ok:false,error:"Otomasyon için API anahtarları eksik"});const {data:current,error:currentError}=await db.from("agent_automation_settings").select("enabled").eq("id",true).single();if(currentError)throw currentError;const patch={enabled:Boolean(b.enabled),visibility:"unlisted",language_mode:["alternating","tr","en"].includes(b.language_mode)?b.language_mode:"alternating",updated_at:new Date().toISOString()};if(b.enabled&&!current.enabled)patch.schedule_start_date=nextScheduledDate();const {data,error}=await db.from("agent_automation_settings").upsert({id:true,...patch}).select("*").single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/test-script"&&req.method==="POST"){
