@@ -36,11 +36,14 @@ async function getChannelReachReport(client,channelId,startDate,endDate,titleMap
   if(storedError)throw storedError;
   let jobId=stored?.job_id||"";
   if(!jobId){
+   const available=await reporting.reportTypes.list({includeSystemManaged:false});
+   const supported=(available.data.reportTypes||[]).find(type=>type.id===reportTypeId);
+   if(!supported)throw new Error("YouTube Reporting API bu kanal için "+reportTypeId+" rapor türünü sunmuyor");
    const jobs=await reporting.jobs.list({});
    const existing=(jobs.data.jobs||[]).find(job=>job.reportTypeId===reportTypeId);
    if(existing)jobId=existing.id;
    else{
-    const created=await reporting.jobs.create({requestBody:{reportTypeId}});
+    const created=await reporting.jobs.create({requestBody:{reportTypeId,name:"Merak Küresi TV - Channel Reach"}});
     jobId=created.data.id;
    }
    if(!jobId)throw new Error("YouTube Reporting API rapor işi kimliği döndürmedi");
