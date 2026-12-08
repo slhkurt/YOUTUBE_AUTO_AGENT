@@ -1,0 +1,69 @@
+# Merak Küresi TV — SEO ve Organik Büyüme Planı
+
+## Kanal konumlandırması
+Merak Küresi TV; bilim, uzay, yapay zekâ, teknoloji, tarih, psikoloji ve gizem başlıklarında merak uyandıran, kaynak kontrolü yapılmış anlatılar üretir. Kanalın vaadi: bir soruyu güçlü bir açılışla ortaya koymak, anlaşılır biçimde açıklamak ve izleyiciye yeni bir şey öğretmek.
+
+## İçerik kümeleri
+1. Bilim ve uzay: yeni keşifler, astronomi, fizik, doğa olayları.
+2. Yapay zekâ ve teknoloji: günlük yaşama etkiler, yeni teknolojiler, açıklayıcı rehberler.
+3. Tarih ve gizem: belgelenmiş olaylar, tarihsel sorular, efsane-gerçek ayrımı.
+4. Psikoloji ve şaşırtıcı bilgiler: algı, hafıza, davranış ve gündelik bilim.
+
+Her videoda tek ana konu ve tek ana izleyici niyeti seç. Bir videoya ilgisiz kümeleri doldurma. Türkçe ve İngilizce yayınları dönüşümlü tut; her videonun başlığı ve açıklaması tek bir yayın dilinde olsun.
+
+## Uzun video başlıkları
+- Ana konu/arama ifadesini başlığın başına yakın, doğal biçimde yerleştir.
+- Merak unsuru kullan ama videoda karşılığı olmayan iddia veya kesinlik üretme.
+- Başlığı kısa, anlaşılır ve mobilde okunabilir tut.
+- Aynı kalıbı her videoda tekrar etme; başlıkları konuya göre çeşitlendir.
+
+Örnek kalıplar:
+- “[Konu] Nasıl Çalışıyor? Bilimin Açıklaması”
+- “[Konu] Hakkında Yanlış Bildiğimiz 5 Şey”
+- “Bilim İnsanları [Olay] İçin Ne Diyor?”
+- “[Konu] Neden Bu Kadar Şaşırtıcı?”
+
+## Açıklama
+- İlk iki satırda videonun konusu ve izleyiciye sağlayacağı fayda açıkça yer alsın.
+- Ardından kısa özet, ilgili doğal arama ifadeleri ve gerekiyorsa kaynak bağlantıları eklensin.
+- Bölümler/chapters yalnızca gerçek video zamanları hesaplandıktan sonra yazılsın; tahmini zaman damgaları üretilmesin.
+- En fazla birkaç alakalı hashtag kullan; açıklamayı hashtag veya anahtar kelime listesine çevirme.
+- Shorts açıklamasında ilişkili uzun videonun bağlantısı bulunsun.
+
+## Etiketler ve anahtar kelimeler
+Etiketler videonun gerçek içeriğini tanımlasın. Aynı kelimenin farklı yazımlarını, ilgisiz trendleri veya aşırı sayıda etiket kullanma. Etiketler tek başına büyüme garantisi değildir; başlık, açıklama, içerik kalitesi ve izleyici memnuniyetinin yerine geçmez.
+
+## Kapak görseli
+- Tek ana fikir, yüksek kontrast ve telefonda okunabilir kısa metin.
+- 2–5 kelimeyi geçmeyen metin; başlığın tamamını kapağa yazma.
+- Gerçek dışı görsel/iddia veya yanıltıcı yüz ifadesi kullanma.
+- Her videoda aynı tasarımı korurken konuya özgü görsel değiştir.
+
+## Shorts
+- İlk 1–2 saniyede tek bir soru, şaşırtıcı bilgi veya güçlü görsel vaat.
+- Her Shorts ayrı bir açıya sahip olsun; aynı uzun videonun dört kopyası olmasın.
+- Kısa ve anlaşılır bir sonuçla bitir; mümkünse ilişkili uzun videoya yönlendir.
+- Dikey 9:16, altyazılar ekranda güvenli bölgede ve büyük puntoda olmalı.
+
+## Performans döngüsü
+Her yayın sonrasında 7 ve 28 günlük pencerelerde:
+- Gösterimler ve tıklanma oranı (CTR)
+- Ortalama görüntüleme süresi ve ortalama izlenme yüzdesi
+- İlk 30 saniye izleyici tutma (retention)
+- İzlenme başına abone kazanımı
+- Shorts için izlemeyi seçenler / kaydırıp geçenler
+- Trafik kaynakları ve arama terimleri
+
+Bir sonraki içerik planında yalnızca tek metriğe göre karar verme. CTR düşükse kapak/başlığı; ilk 30 saniye düşüşü varsa açılışı; ortalama izlenme düşüyorsa anlatım temposu ve sahne yapısını iyileştir. Yeterli veri oluşmadan kesin sonuç çıkarma.
+
+## Organik büyüme ve güvenlik
+Sahte izlenme, bot abone, yorum spam'i, izlenme satın alma, yanıltıcı etiket ve karşılıklı etkileşim grupları kullanılmaz. Ücretli tanıtım ayrı bir Google Ads kararıdır; bütçe ve açık onay olmadan başlatılmaz. İzlenme veya gelir garantisi verilmez.
+
+## Yayın döngüsü
+- 1. gün: bir adet yaklaşık 10 dakikalık uzun video.
+- 2. gün: o uzun videodan türetilen dört farklı, yaklaşık 45 saniyelik Shorts.
+- Sonraki günlerde aynı döngü sürer.
+- İlk yüklemeler liste dışı kalır. Herkese açık yayın için panelde açık kullanıcı onayı gerekir.
+
+## Uygulama notları
+Kanal açıklaması ve anahtar kelimeler panelde taslak olarak tutulur. YouTube kanalına doğrudan uygulama, gerekli OAuth kapsamı ve son kullanıcı onayı tamamlanmadan yapılmaz. Analytics verileri kanalın gerçek YouTube Analytics API yanıtlarından alınır; veri yoksa tahmin edilmez.
