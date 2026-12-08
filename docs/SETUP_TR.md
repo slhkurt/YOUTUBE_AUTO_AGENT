@@ -29,7 +29,13 @@ Bağlı YouTube-Auto-Manager Supabase projesinde bu migration tarafımdan uygula
 Vercel dağıtımı tamamlandıktan sonra web adresini açın. APP_ACCESS_PASSWORD ile giriş yapın ve YouTube kanalını bağlayın. Önce gizlilik ayarını Liste dışı bırakın.
 
 ## 5. GitHub Actions bulut çalışanı (önerilen; Termux gerekmez)
-GitHub deposunda **Settings → Secrets and variables → Actions** bölümünde şu iki secret bulunmalıdır:\n- `AUTOMATION_SECRET`: Vercel üretim ortamındaki değerle aynı olmalı.\n- `VERCEL_AUTOMATION_BYPASS_SECRET`: Vercel Deployment Protection bypass anahtarı.\n\n`.github/workflows/cloud-runner.yml` her gün 10:00 Türkiye saati civarında çalışır. Otomasyon panelde kapalıysa yalnızca durum kontrolü yapar ve video araçlarını kurmadan çıkar. Elle test için GitHub → Actions → Cloud video worker → Run workflow kullanılabilir. Gemini senaryo testi seçeneği API kotası kullanır; normal günlük akışta kapalıdır.\n\n## 6. Android Termux (isteğe bağlı eski/yerel test yöntemi)
+GitHub deposunda **Settings → Secrets and variables → Actions** bölümünde şu iki secret bulunmalıdır:
+- `AUTOMATION_SECRET`: Vercel üretim ortamındaki değerle aynı olmalı.
+- `VERCEL_AUTOMATION_BYPASS_SECRET`: Vercel Deployment Protection bypass anahtarı.
+
+`.github/workflows/cloud-runner.yml` her gün 10:00 Türkiye saati civarında çalışır. Otomasyon panelde kapalıysa yalnızca durum kontrolü yapar ve video araçlarını kurmadan çıkar. Elle test için GitHub → Actions → Cloud video worker → Run workflow kullanılabilir. Gemini senaryo testi seçeneği API kotası kullanır; normal günlük akışta kapalıdır.
+
+## 6. Android Termux (isteğe bağlı eski/yerel test yöntemi)
 Termux ve Termux:API uygulamalarını aynı kaynaktan yükleyin. Termux'ta:
     pkg update -y
     pkg install -y git
