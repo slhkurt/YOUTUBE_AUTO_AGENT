@@ -78,3 +78,9 @@ Termux'ta şu komutu üç ayrı kez çalıştırın ve her çıktıyı farklı y
     openssl rand -hex 32
 
 İlk çıktı SESSION_SECRET, ikinci çıktı TOKEN_ENCRYPTION_SECRET, üçüncü çıktı AUTOMATION_SECRET içindir. SESSION_SECRET ve TOKEN_ENCRYPTION_SECRET yalnızca Vercel'de; AUTOMATION_SECRET hem Vercel'de hem Android'in özel .env dosyasında bulunur. APP_ACCESS_PASSWORD için güçlü ve benzersiz bir parola belirleyin. Hiçbir anahtarı GitHub'a veya ChatGPT sohbetine göndermeyin.
+
+
+## YouTube Reporting API (thumbnail CTR)
+Google Cloud Console'da aynı OAuth istemcisinin bulunduğu projede **YouTube Reporting API** hizmetini etkinleştirin. `yt-analytics.readonly` kapsamı, kanalın `channel_reach_basic_a1` günlük thumbnail gösterim/CTR raporunu oluşturup indirmek için kullanılır. İlk raporun hazırlanması 24 saate kadar sürebilir; bu nedenle ilk gün CTR boş görünmesi normaldir. YouTube Analytics API'nin `audienceWatchRatio` değeri 30 saniyeye en yakın retention örneği olarak gösterilir; Studio Intro metriğiyle aynı değildir. Shorts `engagedViews / views` oranı yalnızca yaklaşık etkileşim göstergesidir; API resmî kaydırıp geçme yüzdesini sağlamaz.
+
+`analytics-sync.yml` her gün 11:30 Türkiye saatinde `/api/youtube/analytics/sync` çağrısı yapar. Bu işlem yalnızca Analytics raporlarını okur ve Supabase'e kaydeder; video oluşturmaz veya yayınlamaz. Manuel yenileme yönetim panelindeki Analytics bölümünden yapılabilir.
