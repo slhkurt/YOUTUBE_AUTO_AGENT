@@ -79,9 +79,9 @@ async function main(){
    const items=script.short_videos||[];if(items.length!==4)throw new Error("Shorts üretimi 4 ayrı video içermiyor");
    const ids=[];
    for(let i=0;i<items.length;i++){
-    const item=items[i],shortPayload={...script,title:item.title,description:item.description,short_title:item.title,short_description:item.description,tags:script.tags||[]};
-    const shortRender=await render(item.scenes||[],"short",job.language,item.title,attributions);assertDuration(shortRender.duration,Number(targetDurationSeconds||45),"Shorts "+(i+1));
-    shortPayload.description=(shortPayload.description||"")+"\n\nGörsel kaynakları:\n"+[...attributions].join("\n");const id=await uploadVideo(youtube,shortRender.file,shortPayload,"unlisted",true);ids.push(id);uploadedShortIds.push(id);
+    const item=items[i],shortPayload={...script,title:item.title,description:item.description,short_title:item.title,short_description:item.description,tags:script.tags||[]},shortAttributions=new Set();
+    const shortRender=await render(item.scenes||[],"short",job.language,item.title,shortAttributions);assertDuration(shortRender.duration,Number(targetDurationSeconds||45),"Shorts "+(i+1));
+    if(shortAttributions.size)shortPayload.description=(shortPayload.description||"")+"\n\nGörsel kaynakları:\n"+[...shortAttributions].join("\n");const id=await uploadVideo(youtube,shortRender.file,shortPayload,"unlisted",true);ids.push(id);uploadedShortIds.push(id);
    }
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
