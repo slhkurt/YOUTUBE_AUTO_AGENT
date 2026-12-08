@@ -35,7 +35,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   if(found)attributions.add(found.credit);
   const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
-  const vf=scale+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
+  const motion="zoompan=z='min(zoom+0.00008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";const vf=scale+","+motion+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
   await run("ffmpeg",["-y","-loop","1","-i",image,"-i",audio,"-vf",vf,"-c:v","libx264","-tune","stillimage","-c:a","aac","-b:a","128k","-shortest","-pix_fmt","yuv420p","-r","30",video]);
   parts.push(video);
  }
@@ -44,10 +44,10 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);const duration=await probeDuration(output);return {file:output,duration};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
- const title=(short?(script.short_title||script.title)+" #Shorts":script.title).slice(0,100);
- const description=(short?(script.short_description||script.description):(script.description||"")).slice(0,4800);
- const tags=(script.tags||[]).filter(x=>typeof x==="string").slice(0,20);
- const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
+ const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\r\n]+/g," ").trim();const title=rawTitle.slice(0,100);
+ const description=String(short?(script.short_description||script.description):(script.description||"")).slice(0,4800);
+ const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>x.trim()).filter(Boolean))].slice(0,15);
+ const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
  return result.data.id;
 }
 async function renderSmoke(){
@@ -81,7 +81,7 @@ async function main(){
    for(let i=0;i<items.length;i++){
     const item=items[i],shortPayload={...script,title:item.title,description:item.description,short_title:item.title,short_description:item.description,tags:script.tags||[]};
     const shortRender=await render(item.scenes||[],"short",job.language,item.title,attributions);assertDuration(shortRender.duration,Number(targetDurationSeconds||45),"Shorts "+(i+1));
-    const id=await uploadVideo(youtube,shortRender.file,shortPayload,"unlisted",true);ids.push(id);uploadedShortIds.push(id);
+    shortPayload.description=(shortPayload.description||"")+"\n\nGörsel kaynakları:\n"+[...attributions].join("\n");const id=await uploadVideo(youtube,shortRender.file,shortPayload,"unlisted",true);ids.push(id);uploadedShortIds.push(id);
    }
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
