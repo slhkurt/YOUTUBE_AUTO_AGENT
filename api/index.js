@@ -34,7 +34,7 @@ async function getChannelAnalytics(connection){
  const summaryResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares"});
  const topResult=await analytics.reports.query({ids:"channel==MINE",startDate,endDate,metrics:"views,estimatedMinutesWatched,averageViewPercentage,likes,comments",dimensions:"video",sort:"-views",maxResults:10});
  const summary={headers:summaryResult.data.columnHeaders||[],rows:summaryResult.data.rows||[]};
- const topVideos={headers:topResult.data.columnHeaders||[],rows:topResult.data.rows||[]};
+ const rawRows=topResult.data.rows||[],videoIds=rawRows.map(row=>row[0]).filter(Boolean);let titleMap={};if(videoIds.length){const yt=google.youtube({version:"v3",auth:client});const detail=await yt.videos.list({part:["snippet"],id:videoIds});for(const item of detail.data.items||[])titleMap[item.id]=item.snippet?.title||item.id;}const topVideos={headers:[...(topResult.data.columnHeaders||[]).slice(0,1),{name:"title"},...(topResult.data.columnHeaders||[]).slice(1)],rows:rawRows.map(row=>[row[0],titleMap[row[0]]||row[0],...row.slice(1)])};
  const db=supabase();
  const {error}=await db.from("agent_video_analytics").upsert({snapshot_date:endDate,channel_id:connection.channel_id,summary,top_videos:topVideos},{onConflict:"snapshot_date,channel_id"});
  if(error)throw error;
