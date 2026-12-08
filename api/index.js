@@ -255,7 +255,7 @@ export default async function handler(req,res){
     script=await generateScript(topic,language,contentSettings,trends,channelAnalytics);
     const completed=await completeLongScript(script,topic,language,settings);script=completed.script;
    }else{
-    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").eq("language",language).not("long_video_id","is",null).in("status",["awaiting_approval","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
+    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").eq("language",language).not("long_video_id","is",null).in("status",["awaiting_approval","scheduled","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
     if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts günü için önceki uzun video bulunamadı"});
     sourceLongVideoId=source.long_video_id;topic=source.topic;
     script=await generateShorts(topic,language,settings,source.script_json,sourceLongVideoId);
