@@ -1,0 +1,49 @@
+name: YouTube Analytics sync
+
+on:
+  schedule:
+    - cron: "30 8 * * *" # 11:30 Europe/Istanbul
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youtube-auto-agent-analytics-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_BASE_URL: https://youtube-auto-agent-slhkurt.vercel.app
+      AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      - name: Validate secrets
+        run: |
+          test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET eksik"; exit 1; }
+          test -n "$VERCEL_AUTOMATION_BYPASS_SECRET" || { echo "::error::VERCEL_AUTOMATION_BYPASS_SECRET eksik"; exit 1; }
+      - name: Sync YouTube analytics and reporting data
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.APP_BASE_URL + "/api/youtube/analytics/sync", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
+              "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+            }
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.ok !== true) {
+            console.error("Analytics senkronizasyonu başarısız:", response.status, data.error || "");
+            process.exit(1);
+          }
+          console.log("Analytics senkronizasyonu tamamlandı.");
+          console.log("Kanal:", data.channelId);
+          console.log("Dönem:", data.startDate, "-", data.endDate);
+          console.log("CTR rapor durumu:", data.reachStatus || "bekleniyor");
+          console.log("Retention raporları:", data.retentionVideos);
+          console.log("Shorts metrikleri:", data.shortsAvailable ? "hazır" : "veri bekleniyor");
+          NODE
