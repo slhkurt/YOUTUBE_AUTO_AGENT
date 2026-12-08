@@ -27,7 +27,7 @@ GitHub deposunda **Settings → Secrets and variables → Actions → New reposi
 
 Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` bulut iş akışında üretim alias'ı olarak tanımlıdır.
 
-`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. Zamanlanmış iş önce yalnızca `/api/automation/status` üzerinden durumu kontrol eder. Otomasyon kapalıysa FFmpeg/eSpeak kurulumu ve npm bağımlılıkları atlanır; maliyetli adımlar çalışmaz. Otomasyon açıldığında bir gün 10 dakikalık uzun video, ertesi gün aynı dilde dört ayrı 45 saniyelik Shorts üretir. İçerik döngüsü Türkçe/İngilizce dönüşümlüdür.
+`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. Zamanlanmış iş önce yalnızca `/api/automation/status` üzerinden durumu kontrol eder. Zamanlanmış çalışmada otomasyon kapalıysa FFmpeg/eSpeak kurulumu, npm bağımlılıkları ve üretim işçisi atlanır. Elle başlatma yalnızca render smoke testi içindir; tam üretim işçisi her durumda sunucu tarafındaki `enabled=true` kontrolüne bağlıdır. İsteğe bağlı Gemini senaryo testi ayrıca API kotası kullanır; iş oluşturmaz ve YouTube'a yükleme yapmaz. Otomasyon açıldığında bir gün 10 dakikalık uzun video, ertesi gün aynı dilde dört ayrı 45 saniyelik Shorts üretir. İçerik döngüsü Türkçe/İngilizce dönüşümlüdür.
 
 ## Geliştirme
     npm install
