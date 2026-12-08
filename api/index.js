@@ -88,16 +88,35 @@ async function completeLongScript(script,topic,language,settings){
  return {script,spokenWords,sceneCount,minimumWords};
 }
 async function generateShorts(topic,language,settings,longScript,longVideoId){
- const prompt=`Return ONLY valid JSON. Create exactly 4 distinct, original, self-contained YouTube Shorts based on this long-form video topic: ${topic}. Language: ${language==="tr"?"Turkish":"English"}. Each short should be ${settings.shorts_seconds} seconds, have a different hook/angle, and not repeat the same facts. Include 3-5 narration scenes per Short. Do not invent facts. Long video script context: ${String(longScript?.long_script||"").slice(0,9000)}.
-JSON schema: {"topic":string,"short_videos":[{"title":string,"description":string,"scenes":[{"narration":string,"visual_query":string}]}]}. Exactly 4 items. Make hooks strong in first 2 seconds. Descriptions should include this related full video URL: https://www.youtube.com/watch?v=${longVideoId}. `;
- const model=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite",url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
- const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.8}})});
- const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error?.message||"Shorts senaryosu üretilemedi");
- const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
- let parsed;try{parsed=JSON.parse(raw.replace(/^\`\`\`json\s*/,"").replace(/\`\`\`$/,""));}catch{throw new Error("Gemini Shorts JSON çıktısı geçersiz");}
- if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4)throw new Error("Gemini tam olarak 4 Shorts üretmedi; yeniden deneyin");
- const minimumShortWords=Math.ceil(Number(settings.shorts_seconds||45)*2.5);
- for(let i=0;i<parsed.short_videos.length;i++){const words=(parsed.short_videos[i].scenes||[]).map(scene=>scene.narration||"").join(" ").trim().split(/\s+/).filter(Boolean).length;if(words<minimumShortWords)throw new Error(`Shorts ${i+1} senaryosu kısa: ${words} kelime / en az ${minimumShortWords} kelime gerekli`);}
+ const seconds=Number(settings.shorts_seconds||45),minimumShortWords=Math.ceil(seconds*2.5),relatedUrl="https://www.youtube.com/watch?v="+longVideoId;
+ const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
+ const prompt=`Return ONLY valid JSON. Create exactly 4 distinct, original, self-contained YouTube Shorts based on this long-form video topic: ${topic}. Language: ${language==="tr"?"Turkish":"English"}. Each short should target ${seconds} seconds and contain at least ${minimumShortWords} spoken words. Give each a different hook and angle; do not repeat the same facts. Include 3-5 narration scenes per Short, each with narration and a distinct visual_query. Do not invent facts. Long video script context: ${String(longScript?.long_script||"").slice(0,9000)}.
+JSON schema: {"topic":string,"short_videos":[{"title":string,"description":string,"scenes":[{"narration":string,"visual_query":string}]}]}. Exactly 4 items. Titles must be distinct and concise. Hooks must be strong in the first 2 seconds. Descriptions should include this related full video URL: ${relatedUrl}. `;
+ let parsed=null,lastError="";
+ for(const model of modelList){
+  const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.75,maxOutputTokens:8192}})});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok){lastError=String(data.error?.message||"HTTP "+r.status);const retryable=[429,404,503].includes(r.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);if(retryable)continue;throw new Error(lastError);}
+  const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
+  try{parsed=JSON.parse(raw.replace(/^```json\s*/,"").replace(/```$/,""));}catch{lastError="Gemini Shorts JSON çıktısı geçersiz";continue;}
+  if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4){lastError="Gemini tam olarak 4 Shorts üretmedi";parsed=null;continue;}
+  const titles=new Set();
+  let invalid="";
+  for(let i=0;i<parsed.short_videos.length;i++){
+   const item=parsed.short_videos[i],scenes=Array.isArray(item.scenes)?item.scenes:[];
+   const words=scenes.map(scene=>String(scene.narration||"")).join(" ").trim().split(/\s+/).filter(Boolean).length;
+   const title=String(item.title||"").trim().slice(0,95);
+   if(!title||titles.has(title.toLocaleLowerCase(language==="tr"?"tr":"en"))){invalid="Shorts başlıkları boş veya tekrarlı";break;}
+   titles.add(title.toLocaleLowerCase(language==="tr"?"tr":"en"));
+   if(scenes.length<3||scenes.length>5||scenes.some(scene=>!String(scene.narration||"").trim()||!String(scene.visual_query||"").trim())){invalid="Shorts "+(i+1)+" sahne yapısı geçersiz";break;}
+   if(words<minimumShortWords){invalid="Shorts "+(i+1)+" senaryosu kısa: "+words+" kelime / en az "+minimumShortWords+" kelime gerekli";break;}
+   item.title=title;item.description=String(item.description||"").trim().slice(0,4500);if(!item.description.includes(relatedUrl))item.description=(item.description+"\n\nİlgili uzun video: "+relatedUrl).trim();
+  }
+  if(invalid){lastError=invalid;parsed=null;continue;}
+  break;
+ }
+ if(!parsed)throw new Error(lastError||"Shorts üretimi yedek modellerle tamamlanamadı");
  return parsed;
 }
 
