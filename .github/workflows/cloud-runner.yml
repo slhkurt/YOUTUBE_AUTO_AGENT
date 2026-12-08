@@ -107,5 +107,5 @@ jobs:
           console.log("İş oluşturulmadı; YouTube yüklemesi denenmedi.");
           NODE
       - name: Run cloud worker
-        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
+        if: steps.automation.outputs.enabled == 'true'
         run: node scripts/runner.mjs
