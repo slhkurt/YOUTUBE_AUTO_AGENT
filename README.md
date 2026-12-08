@@ -18,7 +18,7 @@ AI destekli YouTube içerik araştırma, üretim ve yayınlama otomasyonu.
 - Metin üretimi: Gemini API
 - Bulut video işçisi: GitHub Actions + Ubuntu + FFmpeg + eSpeak
 - YouTube: Google OAuth 2.0 + YouTube Data API v3
-- Android Termux: desteklenen çalışma akışından çıkarıldı; günlük kullanım gerekmez.
+- Android Termux: yalnızca isteğe bağlı acil/yerel test aracı; günlük kullanım gerekmez.
 
 ## Bulut işçisi kurulumu
 GitHub deposunda **Settings → Secrets and variables → Actions → New repository secret** bölümüne şu iki gizli değeri ekleyin:
@@ -27,13 +27,13 @@ GitHub deposunda **Settings → Secrets and variables → Actions → New reposi
 
 Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` bulut iş akışında üretim alias'ı olarak tanımlıdır.
 
-`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. İşçi, panelde otomasyon kapalıysa güvenli biçimde çıkar; herhangi bir video yüklemez. Otomasyon panelden etkinleştirilene kadar üretim yapılmaz.
+`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. Zamanlanmış iş önce yalnızca `/api/automation/status` üzerinden durumu kontrol eder. Otomasyon kapalıysa FFmpeg/eSpeak kurulumu ve npm bağımlılıkları atlanır; maliyetli adımlar çalışmaz. Otomasyon açıldığında bir gün 10 dakikalık uzun video, ertesi gün aynı dilde dört ayrı 45 saniyelik Shorts üretir. İçerik döngüsü Türkçe/İngilizce dönüşümlüdür.
 
 ## Geliştirme
     npm install
     npm run dev
 
-## Güvenlik ve yayın onayı
+## Kanal SEO ve Analytics\n- Kanal açıklaması, anahtar kelimeler ve içerik kümeleri taslak olarak Supabase’te saklanır.\n- Kanal SEO ayarları YouTube’a yalnızca `youtube.force-ssl` izni alındıktan ve panelde açık onay verildikten sonra uygulanır. Mevcut kanal marka ayarları korunur.\n- Analytics verileri son 28 işlenmiş gün için çekilir; YouTube raporlarının 48–72 saatlik gecikmesi hesaba katılır ve sorgular 12 saat önbelleğe alınır.\n- Video performansına göre konu kümeleri çeşitlendirilir; yakın tarihli aynı başlıkların tekrarı önlenir.\n\n## Güvenlik ve yayın onayı
 - YouTube yüklemeleri liste dışı yapılır.
 - Herkese açık yayın yalnızca panelde açık kullanıcı onayıyla yapılır.
 - Otomasyon başlangıçta kapalı tutulur.
