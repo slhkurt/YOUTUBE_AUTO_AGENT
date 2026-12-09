@@ -242,6 +242,20 @@ export default async function handler(req,res){
    const cycleIndex=Math.floor(cycleDay/2);
    const language=settings.language_mode==="alternating"?(cycleIndex%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
    const {data:existing}=await db.from("agent_automation_jobs").select("*").eq("job_date",date).eq("language",language).maybeSingle();
+   if(existing&&["scheduled","published"].includes(existing.status)&&existing.content_type==="long"&&existing.long_video_id){
+    const connection=await getConnection(db);if(!connection)throw new Error("YouTube bağlantısı bulunamadı; eski video durumu güvenle doğrulanamadı");
+    const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
+    const check=await yt.videos.list({part:["snippet","status","processingDetails"],id:[existing.long_video_id]});
+    const previous=(check.data.items||[])[0];
+    if(previous&&previous.snippet?.channelId!==connection.channel_id)throw new Error("Eski video bağlı YouTube kanalına ait değil; otomatik yeniden üretim durduruldu");
+    const uploadStatus=previous?.status?.uploadStatus,processingStatus=previous?.processingDetails?.processingStatus,rejectionReason=previous?.status?.rejectionReason;
+    const unusable=!previous||["rejected","failed","deleted"].includes(uploadStatus)||["failed","terminated"].includes(processingStatus)||rejectionReason==="tooLong";
+    if(unusable){
+     const reason=!previous?"YouTube API eski videoyu artık döndürmüyor":rejectionReason||uploadStatus||processingStatus||"video kullanılamıyor";
+     const {data:reset,error:resetError}=await db.from("agent_automation_jobs").update({status:"failed",long_video_id:null,short_video_id:null,short_video_ids:[],published_at:null,approved_at:null,error_message:("Önceki video YouTube tarafından kullanılamaz durumda: "+reason+". Aynı senaryo güvenli biçimde yeniden yüklenecek.").slice(0,1000),updated_at:new Date().toISOString()}).eq("id",existing.id).in("status",["scheduled","published"]).select("*").maybeSingle();
+     if(resetError)throw resetError;if(reset)Object.assign(existing,reset);
+    }
+   }
    if(existing&&existing.status==="failed"&&!existing.long_video_id&&!(existing.short_video_ids||[]).length&&existing.script_json&&existing.content_type===contentType){
     const retrySchedule=buildTurkeySchedule(date);
     const {data:retryJob,error:retryError}=await db.from("agent_automation_jobs").update({status:"rendering",error_message:null,scheduled_publish_at:contentType==="long"?retrySchedule.long:existing.scheduled_publish_at,updated_at:new Date().toISOString()}).eq("id",existing.id).eq("status","failed").select("*").single();
@@ -329,9 +343,9 @@ export default async function handler(req,res){
    const changed=[];
    try{
     const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
-    const check=await yt.videos.list({part:["snippet","status"],id:ids}),found=check.data.items||[];
+    const check=await yt.videos.list({part:["snippet","status","processingDetails"],id:ids}),found=check.data.items||[];
     if(found.length!==ids.length)throw new Error("Yüklenen videolar YouTube üzerinde doğrulanamadı");
-    for(const id of ids){const video=found.find(x=>x.id===id);if(!video||video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı kanala ait değil");if(video.status?.privacyStatus!=="unlisted")throw new Error("Video beklenen liste dışı yükleme durumunda değil");}
+    for(const id of ids){const video=found.find(x=>x.id===id);if(!video||video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı kanala ait değil");if(video.status?.privacyStatus!=="unlisted")throw new Error("Video beklenen liste dışı yükleme durumunda değil");if(["rejected","failed","deleted"].includes(video.status?.uploadStatus)||["failed","terminated"].includes(video.processingDetails?.processingStatus)||video.status?.rejectionReason)throw new Error("YouTube videoyu işleme sırasında reddetti: "+(video.status?.rejectionReason||video.status?.uploadStatus||video.processingDetails?.processingStatus));if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("YouTube video işleme henüz tamamlanmadı; yayın planlanmadı");}
     for(let i=0;i<ids.length;i++){await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:publishTimes[i]}}});changed.push(ids[i]);}
     const now=new Date().toISOString();
     const {data:scheduled,error:scheduleError}=await db.from("agent_automation_jobs").update({status:"scheduled",approved_at:null,published_at:null,error_message:null,updated_at:now}).eq("id",job.id).eq("status","publishing").select("id,status,scheduled_publish_at,short_scheduled_publish_at,long_video_id,short_video_ids").single();
