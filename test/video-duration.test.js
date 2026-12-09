@@ -30,7 +30,7 @@ test("overlength calibration creates safe chained atempo filters", () => {
   assert.equal(buildAtempoFilter(1), "");
   assert.equal(buildAtempoFilter(1.5), "atempo=1.50000");
   assert.equal(buildAtempoFilter(4.5), "atempo=2.0,atempo=2.0,atempo=1.12500");
-  assert.equal(buildAtempoFilter(0.25), "atempo=0.5,atempo=0.5");
+  assert.equal(buildAtempoFilter(0.25), "atempo=0.5,atempo=0.50000");
 });
 
 test("YouTube descriptions strip HTML and invalid control characters", () => {
