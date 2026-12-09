@@ -59,11 +59,23 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  return {file:finalFile,duration,calibrated};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
- const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\r\n]+/g," ").trim();const title=rawTitle.slice(0,100);
+ const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\\r\\n]+/g," ").trim();const title=rawTitle.slice(0,100);
  const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
  const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>x.trim()).filter(Boolean))].slice(0,15);
- const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
- return result.data.id;
+ const insert=async input=>youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}});
+ try{return (await insert(file)).data.id;}
+ catch(error){
+  const message=String(error?.message||error),originalDuration=await probeDuration(file).catch(()=>NaN);
+  const isPlatformLengthLimit=/video too long|too long|maximum duration|longer than 15 minutes|videoTooLong/i.test(message);
+  if(short||!isPlatformLengthLimit||!Number.isFinite(originalDuration)||originalDuration<=870)throw error;
+  const target=870,speed=originalDuration/target,compatible=path.join(work,"long-youtube-15m-compatible.mp4");
+  console.warn("YouTube 15 dakika hesap sınırını bildirdi; uzun video otomatik 14:30'a kalibre edilip yeniden yüklenecek.");
+  await run("ffmpeg",["-y","-i",file,"-map","0:v:0","-map","0:a:0","-vf","setpts=PTS/"+speed.toFixed(8),"-filter:a",buildAtempoFilter(speed),"-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k","-movflags","+faststart",compatible]);
+  const adjusted=await probeDuration(compatible);
+  if(!Number.isFinite(adjusted)||adjusted<600||adjusted>870)throw new Error("YouTube 15 dakika sınırına göre yeniden kodlanan video geçerli değil: "+adjusted+" sn");
+  console.log("Platform uyumlu video süresi:",adjusted.toFixed(1),"sn; yeniden yükleme deneniyor.");
+  return (await insert(compatible)).data.id;
+ }
 }
 async function renderSmoke(){
  const scenes=[{narration:"Bu, Android üzerinde çalışan yerel bir video üretim denemesidir. Bu test YouTube hesabına bağlanmaz ve hiçbir video yüklemez.",visual_query:""},{narration:"Seslendirme, altyazı, FFmpeg birleştirme ve gerçek video süresi kontrol ediliyor. Test tamamlandığında dosya cihazın ana dizinine kaydedilecek.",visual_query:""}];
