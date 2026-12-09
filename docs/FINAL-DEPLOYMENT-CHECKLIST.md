@@ -6,7 +6,7 @@ Bu belge, dağıtım öncesi işleri tekrar tekrar yapmamak ve son canlıya geç
 
 - [x] YouTube içerik üretim akışı, liste dışı yükleme ve kullanıcı onaylı yayın akışı kaynak kodda.
 - [x] Kanal SEO taslağı ve Analytics/Reporting entegrasyonları kaynak kodda.
-- [x] Supabase tabloları ve Reporting job migration'ı uygulanmış.
+- [x] Supabase tabloları, Reporting job migration'ı ve 10-45 dakika / 45-180 saniye süre sınırları uygulanmış.
 - [x] GitHub Actions bulut üretim ve Analytics senkronizasyon iş akışları tanımlı.
 - [x] Bulut üretim işçisi otomasyon kapalıyken elle tetiklemeyle başlatılamaz.
 - [x] Build, syntax, test ve dependency audit CI kontrolleri mevcut.
