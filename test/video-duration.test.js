@@ -26,5 +26,5 @@ test("Shorts keep their target-based duration tolerance", () => {
 test("overlength calibration creates safe chained atempo filters", () => {
   assert.equal(buildAtempoFilter(1), "");
   assert.equal(buildAtempoFilter(1.5), "atempo=1.50000");
-  assert.equal(buildAtempoFilter(4.5), "atempo=2.0,atempo=2.00000,atempo=1.12500");
+  assert.equal(buildAtempoFilter(4.5), "atempo=2.0,atempo=2.0,atempo=1.12500");
 });
