@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { assertVideoDuration, buildAtempoFilter } from "../lib/video-duration.js";
 import { cleanMetadataText, sanitizeYoutubeDescription } from "../lib/youtube-metadata.js";
 
-test("long videos accept the inclusive 10-45 minute range", () => {
-  assert.doesNotThrow(() => assertVideoDuration(600, 720, "Uzun video"));
-  assert.doesNotThrow(() => assertVideoDuration(900, 720, "Uzun video"));
-  assert.doesNotThrow(() => assertVideoDuration(2700, 720, "Uzun video"));
+test("long videos accept the inclusive 8-12 minute range", () => {
+  assert.doesNotThrow(() => assertVideoDuration(480, 600, "Uzun video"));
+  assert.doesNotThrow(() => assertVideoDuration(600, 600, "Uzun video"));
+  assert.doesNotThrow(() => assertVideoDuration(720, 600, "Uzun video"));
 });
 
-test("long videos outside 10-45 minutes are rejected", () => {
-  assert.throws(() => assertVideoDuration(599.9, 720, "Uzun video"), /10-45 dakika/);
-  assert.throws(() => assertVideoDuration(2700.1, 720, "Uzun video"), /10-45 dakika/);
+test("long videos outside 8-12 minutes are rejected", () => {
+  assert.throws(() => assertVideoDuration(479.9, 600, "Uzun video"), /8-12 dakika/g);
+  assert.throws(() => assertVideoDuration(720.1, 600, "Uzun video"), /10-45 dakika/);
 });
 
 test("non-finite video duration is rejected", () => {
