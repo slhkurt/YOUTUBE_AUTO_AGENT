@@ -8,7 +8,7 @@ AI destekli YouTube içerik araştırma, üretim ve yayınlama otomasyonu.
 - Seslendirme, altyazı, görsel ve kurgu
 - SEO başlık, açıklama ve etiketler
 - YouTube OAuth ile güvenli yükleme
-- Kullanıcı onayı beklemeden Türkiye saatine göre otomatik herkese açık planlı yayın
+- Liste dışı yükleme; her video için kullanıcı onayından sonra Türkiye saatine göre planlı yayın
 - Analitik verilerle içerik geri bildirimi
 
 ## Mimari
