@@ -44,15 +44,19 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  if(!parts.length)throw new Error("Video sahnesi oluşturulamadı");
  const list=path.join(work,aspect+"-concat.txt");await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("\n"));
  const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);let duration=await probeDuration(output);
- if(aspect==="long"&&duration>1200){
-  const target=1170,filter=buildAtempoFilter(duration/target),calibrated=path.join(work,"long-calibrated.mp4");
-  console.log("Uzun video 20 dakikayı aştı; otomatik süre kalibrasyonu uygulanıyor:",duration.toFixed(1),"sn");
-  await run("ffmpeg",["-y","-i",output,"-map","0:v:0","-map","0:a:0","-filter:a",filter,"-c:v","copy","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",calibrated]);
-  duration=await probeDuration(calibrated);
-  if(duration>1200)throw new Error("Otomatik süre kalibrasyonu sonrasında video hâlâ 20 dakikayı aşıyor: "+duration.toFixed(1)+" sn");
-  return {file:calibrated,duration,calibrated:true};
+ const minimum=aspect==="long"?600:45,maximum=aspect==="long"?2700:180;
+ let calibrated=false,finalFile=output;
+ if(duration<minimum||duration>maximum){
+  const target=duration<minimum?(aspect==="long"?610:50):(aspect==="long"?2690:170);
+  const filter=buildAtempoFilter(duration/target);
+  const calibratedFile=path.join(work,aspect+"-calibrated.mp4");
+  const videoFilters=duration<target?["-vf","tpad=stop_mode=clone:stop_duration="+(target-duration).toFixed(3)]:[];
+  console.log(aspect==="long"?"Uzun video":"Shorts","süre aralığı dışında; otomatik kalibrasyon:",duration.toFixed(1),"->",target,"sn");
+  await run("ffmpeg",["-y","-i",output,"-map","0:v:0","-map","0:a:0",...videoFilters,"-filter:a",filter,"-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",calibratedFile]);
+  duration=await probeDuration(calibratedFile);finalFile=calibratedFile;calibrated=true;
  }
- return {file:output,duration,calibrated:false};
+ assertVideoDuration(duration,aspect==="long"?600:50,aspect==="long"?"Uzun video":"Shorts 1");
+ return {file:finalFile,duration,calibrated};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
  const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\r\n]+/g," ").trim();const title=rawTitle.slice(0,100);
