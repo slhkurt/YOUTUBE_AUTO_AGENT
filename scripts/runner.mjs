@@ -13,7 +13,7 @@ const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
 const capture=(cmd,args)=>new Promise((resolve,reject)=>{let out="",err="";const p=spawn(cmd,args);p.stdout.on("data",x=>out+=x);p.stderr.on("data",x=>err+=x);p.on("error",reject);p.on("close",c=>c===0?resolve(out.trim()):reject(new Error(err||cmd+" exited "+c)));});
 const probeDuration=async file=>Number(await capture("ffprobe",["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",file]));
-const assertDuration=(actual,target,label)=>{if(!Number.isFinite(actual)||actual<target*0.8||actual>target*1.25)throw new Error(label+" süresi hedef dışı: "+actual.toFixed(1)+" sn / hedef "+target+" sn. YouTube’a yüklenmedi.");};
+const assertDuration=(actual,target,label)=>{if(!Number.isFinite(actual))throw new Error(label+" süresi ölçülemedi. YouTube’a yüklenmedi.");if(label==="Uzun video"){if(actual<600||actual>1200)throw new Error("Uzun video 10-20 dakika aralığının dışında: "+actual.toFixed(1)+" sn. YouTube’a yüklenmedi.");return;}if(actual<target*0.8||actual>target*1.25)throw new Error(label+" süresi hedef dışı: "+actual.toFixed(1)+" sn / hedef "+target+" sn. YouTube’a yüklenmedi.");};
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
 async function commonsImage(query,dest){
  try{
