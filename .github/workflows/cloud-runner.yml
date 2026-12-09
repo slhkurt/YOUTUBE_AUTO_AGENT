@@ -2,7 +2,7 @@ name: Cloud video worker
 
 on:
   schedule:
-    - cron: "0 7 * * *" # 10:00 Europe/Istanbul (UTC+3)
+    - cron: "*/5 * * * *" # Geçici bugünkü üretim tetiklemesi; run başladıktan sonra günlük takvime döndürülecek
   workflow_dispatch:
     inputs:
       run_script_test:
