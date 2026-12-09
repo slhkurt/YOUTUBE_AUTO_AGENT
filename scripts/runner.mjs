@@ -72,7 +72,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   await run("ffmpeg",["-y","-i",output,"-map","0:v:0","-map","0:a:0",...videoFilters,"-filter:a",filter,"-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",calibratedFile]);
   duration=await probeDuration(calibratedFile);finalFile=calibratedFile;calibrated=true;
  }
- assertVideoDuration(duration,aspect==="long"?600:50,aspect==="long"?"Uzun video":"Shorts 1");
+ assertDuration(duration,aspect==="long"?600:50,aspect==="long"?"Uzun video":"Shorts 1");
  return {file:finalFile,duration,calibrated};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
