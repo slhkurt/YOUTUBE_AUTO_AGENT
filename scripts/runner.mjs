@@ -97,7 +97,7 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
  const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\\r\\n]+/g," ").trim();const title=rawTitle.slice(0,100);
  const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
  const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>cleanMetadataText(x)).filter(Boolean))].slice(0,15);const metadataIssues=validateYoutubeMetadata({title,description,tags},{language:script.language||"tr",short});if(metadataIssues.length)throw new Error("Yükleme öncesi SEO metadata kalite kontrolü başarısız: "+metadataIssues.join("; "));
- const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
+ const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
  const insertAndVerify=async input=>{
   const id=await insert(input);if(!id)throw new Error("YouTube yüklemesi video kimliği döndürmedi");
   const processing=await waitForYoutubeProcessing(youtube,id);
@@ -138,22 +138,22 @@ async function main(){
   if(data.contentType==="long"){
    const longRender=await render(script.scenes||[],"long",job.language,script.title,attributions);assertDuration(longRender.duration,Number(targetDurationSeconds||600),"Uzun video");
    script.description=(script.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
-   const longId=await uploadVideo(youtube,longRender.file,script,"unlisted",false);uploadedLongId=longId;
+   const longId=await uploadVideo(youtube,longRender.file,script,visibility||"public",false);uploadedLongId=longId;
    try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:longId,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoIds:[]})});
    if(!done.ok)throw new Error("Uzun video yüklendi ancak kayıt güncellenemedi");
-   console.log("Uzun video liste dışı yüklendi; YouTube işlemesi doğrulandı ve panelde kullanıcı onayına bırakıldı:",longId);
+   console.log("Uzun video herkese açık yüklendi ve YouTube işlemesi doğrulandı:",longId);
   }else{
    const items=script.short_videos||[];if(items.length!==4)throw new Error("Shorts üretimi 4 ayrı video içermiyor");
    const ids=[];
    for(let i=0;i<items.length;i++){
     const item=items[i],shortPayload={...script,title:item.title,description:item.description,short_title:item.title,short_description:item.description,tags:item.tags||script.tags||[]},shortAttributions=new Set();
     const shortRender=await render(item.scenes||[],"short",job.language,item.title,shortAttributions);assertDuration(shortRender.duration,Number(targetDurationSeconds||45),"Shorts "+(i+1));
-    if(shortAttributions.size)shortPayload.description=(shortPayload.description||"")+"\n\nGörsel kaynakları:\n"+[...shortAttributions].join("\n");const id=await uploadVideo(youtube,shortRender.file,shortPayload,"unlisted",true);ids.push(id);uploadedShortIds.push(id);
+    if(shortAttributions.size)shortPayload.description=(shortPayload.description||"")+"\n\nGörsel kaynakları:\n"+[...shortAttributions].join("\n");const id=await uploadVideo(youtube,shortRender.file,shortPayload,visibility||"public",true);ids.push(id);uploadedShortIds.push(id);
    }
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
-   console.log("Dört ayrı Shorts liste dışı yüklendi; YouTube işlemesi doğrulandı ve panelde kullanıcı onayına bırakıldı:",ids.join(", "));
+   console.log("Dört ayrı Shorts herkese açık yüklendi ve YouTube işlemesi doğrulandı:",ids.join(", "));
   }
  }catch(e){if(!uploadedLongId&&e.videoId)uploadedLongId=e.videoId;await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId,shortVideoIds:uploadedShortIds})}).catch(()=>{});throw e;}
 }
