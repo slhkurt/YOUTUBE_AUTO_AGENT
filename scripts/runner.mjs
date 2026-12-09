@@ -16,6 +16,23 @@ const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{std
 const capture=(cmd,args)=>new Promise((resolve,reject)=>{let out="",err="";const p=spawn(cmd,args);p.stdout.on("data",x=>out+=x);p.stderr.on("data",x=>err+=x);p.on("error",reject);p.on("close",c=>c===0?resolve(out.trim()):reject(new Error(err||cmd+" exited "+c)));});
 const probeDuration=async file=>Number(await capture("ffprobe",["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",file]));
 
+async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=15*60*1000){
+ const deadline=Date.now()+timeoutMs;
+ while(Date.now()<deadline){
+  const response=await youtube.videos.list({part:["status","processingDetails"],id:[videoId]});
+  const video=(response.data.items||[])[0];
+  if(!video){const error=new Error("Yüklenen video YouTube API üzerinde bulunamadı; yayın planlanmadı: "+videoId);error.videoId=videoId;throw error;}
+  const status=video.status||{},processing=video.processingDetails?.processingStatus;
+  const reason=status.rejectionReason||"";
+  if(["rejected","failed","deleted"].includes(status.uploadStatus)||["failed","terminated"].includes(processing)||reason){
+   return {ok:false,tooLong:reason==="tooLong"||/too long|maximum duration/i.test(reason),reason:reason||status.uploadStatus||processing||"processing_failed"};
+  }
+  if(processing==="succeeded"||status.uploadStatus==="processed")return {ok:true};
+  await new Promise(resolve=>setTimeout(resolve,20000));
+ }
+ const error=new Error("YouTube video işleme kontrolü 15 dakika içinde tamamlanmadı; güvenli yayın planlaması durduruldu: "+videoId);error.videoId=videoId;throw error;
+}
+
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
 async function commonsImage(query,dest){
  try{
@@ -62,19 +79,25 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
  const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\\r\\n]+/g," ").trim();const title=rawTitle.slice(0,100);
  const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
  const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>x.trim()).filter(Boolean))].slice(0,15);
- const insert=async input=>youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}});
- try{return (await insert(file)).data.id;}
+ const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
+ const insertAndVerify=async input=>{
+  const id=await insert(input);if(!id)throw new Error("YouTube yüklemesi video kimliği döndürmedi");
+  const processing=await waitForYoutubeProcessing(youtube,id);
+  if(!processing.ok){const error=new Error("YouTube videoyu işleyemedi: "+processing.reason);error.videoId=id;error.youtubeReason=processing.reason;throw error;}
+  return id;
+ };
+ try{return await insertAndVerify(file);}
  catch(error){
   const message=String(error?.message||error),originalDuration=await probeDuration(file).catch(()=>NaN);
-  const isPlatformLengthLimit=/video too long|too long|maximum duration|longer than 15 minutes|videoTooLong/i.test(message);
+  const isPlatformLengthLimit=error.youtubeReason==="tooLong"||/video too long|too long|maximum duration|longer than 15 minutes|videoTooLong/i.test(message);
   if(short||!isPlatformLengthLimit||!Number.isFinite(originalDuration)||originalDuration<=870)throw error;
   const target=870,speed=originalDuration/target,compatible=path.join(work,"long-youtube-15m-compatible.mp4");
-  console.warn("YouTube 15 dakika hesap sınırını bildirdi; uzun video otomatik 14:30'a kalibre edilip yeniden yüklenecek.");
+  console.warn("YouTube 15 dakika sınırını işleme aşamasında bildirdi; video 14:30'a kalibre edilip yeniden yüklenecek.");
   await run("ffmpeg",["-y","-i",file,"-map","0:v:0","-map","0:a:0","-vf","setpts=PTS/"+speed.toFixed(8),"-filter:a",buildAtempoFilter(speed),"-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k","-movflags","+faststart",compatible]);
   const adjusted=await probeDuration(compatible);
   if(!Number.isFinite(adjusted)||adjusted<600||adjusted>870)throw new Error("YouTube 15 dakika sınırına göre yeniden kodlanan video geçerli değil: "+adjusted+" sn");
-  console.log("Platform uyumlu video süresi:",adjusted.toFixed(1),"sn; yeniden yükleme deneniyor.");
-  return (await insert(compatible)).data.id;
+  console.log("Platform uyumlu video süresi:",adjusted.toFixed(1),"sn; yeniden yükleme ve işleme doğrulaması deneniyor.");
+  return await insertAndVerify(compatible);
  }
 }
 async function renderSmoke(){
@@ -114,6 +137,6 @@ async function main(){
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
    console.log("Dört ayrı Shorts yüklendi ve Türkiye saatine göre otomatik herkese açık yayın için planlandı:",ids.join(", "));
   }
- }catch(e){await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId,shortVideoIds:uploadedShortIds})}).catch(()=>{});throw e;}
+ }catch(e){if(!uploadedLongId&&e.videoId)uploadedLongId=e.videoId;await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId,shortVideoIds:uploadedShortIds})}).catch(()=>{});throw e;}
 }
 try{await main();}finally{await fs.rm(work,{recursive:true,force:true});}
