@@ -9,7 +9,7 @@ Merak Küresi TV; bilim, uzay, yapay zekâ, teknoloji, tarih, psikoloji ve gizem
 3. Tarih ve gizem: belgelenmiş olaylar, tarihsel sorular, efsane-gerçek ayrımı.
 4. Psikoloji ve şaşırtıcı bilgiler: algı, hafıza, davranış ve gündelik bilim.
 
-Her videoda tek ana konu ve tek ana izleyici niyeti seç. Bir videoya ilgisiz kümeleri doldurma. Türkçe ve İngilizce yayınları dönüşümlü tut; her videonun başlığı ve açıklaması tek bir yayın dilinde olsun.
+Her videoda tek ana konu ve tek ana izleyici niyeti seç. Bir videoya ilgisiz kümeleri doldurma. Seslendirme Türkçe veya İngilizce olabilir; her videonun başlığı, açıklaması, hashtagleri ve etiketleri iki dilde birlikte sunulur. Türkçe bölüm dilbilgisi ve yazım açısından ayrıca kontrol edilir.
 
 ## Uzun video başlıkları
 - Ana konu/arama ifadesini başlığın başına yakın, doğal biçimde yerleştir.
