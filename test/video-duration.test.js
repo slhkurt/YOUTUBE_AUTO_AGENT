@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { assertVideoDuration, buildAtempoFilter } from "../lib/video-duration.js";
 import { cleanMetadataText, sanitizeYoutubeDescription } from "../lib/youtube-metadata.js";
 
-test("long videos accept the inclusive 10-20 minute range", () => {
+test("long videos accept the inclusive 10-45 minute range", () => {
   assert.doesNotThrow(() => assertVideoDuration(600, 720, "Uzun video"));
   assert.doesNotThrow(() => assertVideoDuration(900, 720, "Uzun video"));
   assert.doesNotThrow(() => assertVideoDuration(2700, 720, "Uzun video"));
 });
 
-test("long videos outside 10-20 minutes are rejected", () => {
+test("long videos outside 10-45 minutes are rejected", () => {
   assert.throws(() => assertVideoDuration(599.9, 720, "Uzun video"), /10-45 dakika/);
   assert.throws(() => assertVideoDuration(2700.1, 720, "Uzun video"), /10-45 dakika/);
 });
