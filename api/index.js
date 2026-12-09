@@ -138,13 +138,14 @@ Write the FULL spoken script in 28-36 substantial narration scenes. Each scene s
 function countSpokenWords(script){return countWords((script.scenes||[]).map(scene=>scene.narration||"").join(" "));}
 async function completeLongScript(script,topic,language,settings){
  const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140);
- for(let attempt=0;attempt<2;attempt++){
+ for(let attempt=0;attempt<4;attempt++){
   const spokenWords=countSpokenWords(script),sceneCount=(script.scenes||[]).length;
   if(spokenWords>=minimumWords&&sceneCount>=20)break;
-  const deficit=Math.max(0,minimumWords-spokenWords)+180;
+  const deficit=Math.max(0,minimumWords-spokenWords)+100;
+  const requestedScenes=Math.min(48,Math.max(12,Math.ceil(deficit/52)+2));
   const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
   const existing=(script.scenes||[]).map((x,i)=>String(i+1)+". "+(x.narration||"")).join("\n").slice(-6500);
-  const prompt="Return ONLY valid JSON. Continue this existing YouTube documentary in "+(language==="tr"?"Turkish":"English")+". Topic: "+topic+". Existing spoken words: "+spokenWords+". Total required: at least "+minimumWords+". Write NEW continuation scenes with at least "+deficit+" additional spoken words, in 18-24 scenes of 45-65 words each. Do not repeat or summarize existing material. Continue naturally, add substantive explanations and examples, and conclude the story. Every scene needs a distinct visual_query. Return a JSON object with a scenes array; every item must contain narration and visual_query string fields. Existing ending: "+existing;
+  const prompt="Return ONLY valid JSON. Continue this existing YouTube documentary in "+(language==="tr"?"Turkish":"English")+". Topic: "+topic+". Existing spoken words: "+spokenWords+". Total required: at least "+minimumWords+". The current deficit is approximately "+deficit+" spoken words. Write exactly "+requestedScenes+" NEW continuation scenes, each with about 45-65 spoken words, aiming to add at least "+deficit+" words. Do not repeat or summarize existing material. Continue naturally, add substantive explanations and examples, and conclude the story. Every scene needs a distinct visual_query. Return a JSON object with a scenes array; every item must contain narration and visual_query string fields. Existing ending: "+existing;
   let data=null,lastError="";
   for(const model of modelList){
    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
