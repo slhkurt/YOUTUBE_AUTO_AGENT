@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cleanMetadataText, sanitizeYoutubeDescription, validateYoutubeMetadata } from "../lib/youtube-metadata.js";
 
-const longDescription = "Bu belgeselde kara deliklerin çevresinde zamanın nasıl davrandığını açıklıyoruz.\n\nGenel görelilik, olay ufku ve gözlemsel kanıtları sade örneklerle ele alıyoruz. Ayrıca bu konudaki yaygın yanlış anlamaları ayırıyor, bilim insanlarının hangi ölçümleri kullandığını ve yeni gözlemlerin hangi soruları gündeme getirdiğini açıklıyoruz.\n\nSence bu keşiflerin en şaşırtıcı yanı ne?\n#karadelikler #uzaybilimi #genelgorelilik";
+const longDescription = "Türkçe:\nBu videoda kara deliklerin yakınında zamanın neden farklı aktığını açıklıyoruz. Genel görelilik ve olay ufkunu sade örneklerle ele alıyoruz.\n\nBilimsel gözlemlerin ne gösterdiğini ve yaygın yanlış anlamaları inceliyoruz. Sence en şaşırtıcı bulgu hangisi?\n\nEnglish:\nDiscover why time behaves differently near black holes. We explain general relativity and the event horizon in clear terms.\n\nExplore what scientific observations reveal and which common myths are misleading. Which finding surprised you most?\n\n#karadelikler #uzaybilimi #genelgorelilik #blackholes #space #relativity";
 const validLong = {
-  title: "Kara Deliklerde Zaman Neden Farklı Akıyor?",
+  title: "Kara Deliklerde Zaman | Time Near Black Holes",
   description: longDescription,
-  tags: ["kara delikler", "genel görelilik", "olay ufku", "uzay bilimi", "zaman genişlemesi", "astrofizik", "kara delik fiziği", "evren"]
+  tags: ["kara delikler", "genel görelilik", "olay ufku", "uzay bilimi", "black holes", "general relativity", "event horizon", "space science"]
 };
 
 test("cleans HTML and normalizes metadata text", () => {
@@ -18,25 +18,26 @@ test("truncates descriptions without breaking UTF-8 byte limits", () => {
   assert.ok(Buffer.byteLength(result, "utf8") <= 40);
 });
 
-test("accepts a complete, relevant long-video metadata package", () => {
+test("accepts bilingual long-video metadata with six relevant hashtags", () => {
   assert.deepEqual(validateYoutubeMetadata(validLong, { language: "tr" }), []);
 });
 
-test("rejects all-caps titles and missing long-video hashtags", () => {
+test("rejects metadata missing the English section and bilingual hashtags", () => {
   const issues = validateYoutubeMetadata({
     ...validLong,
     title: "KARA DELİKLERDE ZAMAN NEDEN FARKLI AKIYOR",
-    description: longDescription.replace(/\n#.*$/, "")
+    description: longDescription.replace(/English:[\s\S]*$/, "#karadelikler #uzaybilimi #genelgorelilik")
   }, { language: "tr" });
-  assert.ok(issues.some(x => x.includes("büyük harf")));
-  assert.ok(issues.some(x => x.includes("tam 3")));
+  assert.ok(issues.some(x => x.includes("|")));
+  assert.ok(issues.some(x => x.includes("English")));
+  assert.ok(issues.some(x => x.includes("6")));
 });
 
-test("accepts a concise Short description without requiring long-form hashtags", () => {
+test("accepts bilingual Shorts metadata", () => {
   const issues = validateYoutubeMetadata({
-    title: "Kara Deliklerde Zamanın Sırrı",
-    description: "Kara deliklerin yakınında zaman neden farklı akar? Bu kısa videoda olay ufkunun etkisini sade bir örnekle anlatıyoruz.",
-    tags: ["kara delik", "zaman", "olay ufku", "uzay", "görelilik"]
+    title: "Zamanın Sırrı | The Secret of Time",
+    description: "Türkçe:\nKara deliklerin yakınında zaman farklı akar. Bu kısa videoda olay ufkunun etkisini öğren.\n\nEnglish:\nTime behaves differently near black holes. Learn how the event horizon affects it.\n\nİlgili uzun video: https://youtube.com/watch?v=abc123\n#karadelikler #uzay #zaman #blackholes #space #time",
+    tags: ["kara delik", "uzay", "zaman", "olay ufku", "black hole", "space", "time", "event horizon"]
   }, { language: "tr", short: true });
   assert.deepEqual(issues, []);
 });
