@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       run_worker:
-        description: "Gerçek video üretim/yükleme işçisini çalıştır (liste dışı yükler)"
+        description: "Gerçek video üretim/yükleme işçisini çalıştır (herkese açık yayımlar)"
         required: false
         type: boolean
         default: false
