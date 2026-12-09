@@ -16,21 +16,39 @@ const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{std
 const capture=(cmd,args)=>new Promise((resolve,reject)=>{let out="",err="";const p=spawn(cmd,args);p.stdout.on("data",x=>out+=x);p.stderr.on("data",x=>err+=x);p.on("error",reject);p.on("close",c=>c===0?resolve(out.trim()):reject(new Error(err||cmd+" exited "+c)));});
 const probeDuration=async file=>Number(await capture("ffprobe",["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",file]));
 
-async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=15*60*1000){
+async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
  const deadline=Date.now()+timeoutMs;
+ let missingCount=0,lastState="YouTube API henüz video kaydını göstermedi";
  while(Date.now()<deadline){
-  const response=await youtube.videos.list({part:["status","processingDetails"],id:[videoId]});
+  let response;
+  try{
+   response=await youtube.videos.list({part:["status","processingDetails"],id:[videoId]});
+  }catch(error){
+   const message=String(error?.message||error);
+   if(!/404|not found|backendError|service unavailable|temporar|rate limit|429|500|503/i.test(message))throw error;
+   lastState=message.slice(0,240);
+   await new Promise(resolve=>setTimeout(resolve,15000));
+   continue;
+  }
   const video=(response.data.items||[])[0];
-  if(!video){const error=new Error("Yüklenen video YouTube API üzerinde bulunamadı; yayın planlanmadı: "+videoId);error.videoId=videoId;throw error;}
+  if(!video){
+   missingCount++;
+   lastState="YouTube API video kaydını henüz döndürmedi ("+missingCount+" kontrol)";
+   console.warn(lastState+":",videoId);
+   await new Promise(resolve=>setTimeout(resolve,15000));
+   continue;
+  }
+  missingCount=0;
   const status=video.status||{},processing=video.processingDetails?.processingStatus;
   const reason=status.rejectionReason||"";
   if(["rejected","failed","deleted"].includes(status.uploadStatus)||["failed","terminated"].includes(processing)||reason){
    return {ok:false,tooLong:reason==="tooLong"||/too long|maximum duration/i.test(reason),reason:reason||status.uploadStatus||processing||"processing_failed"};
   }
   if(processing==="succeeded"||status.uploadStatus==="processed")return {ok:true};
+  lastState="uploadStatus="+(status.uploadStatus||"unknown")+", processingStatus="+(processing||"unknown");
   await new Promise(resolve=>setTimeout(resolve,20000));
  }
- const error=new Error("YouTube video işleme kontrolü 15 dakika içinde tamamlanmadı; güvenli yayın planlaması durduruldu: "+videoId);error.videoId=videoId;throw error;
+ const error=new Error("YouTube yükleme/işleme doğrulaması 20 dakika içinde tamamlanmadı; son durum: "+lastState+"; video: "+videoId);error.videoId=videoId;throw error;
 }
 
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
