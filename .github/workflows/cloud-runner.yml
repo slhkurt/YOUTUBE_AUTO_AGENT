@@ -1,6 +1,8 @@
 name: Cloud video worker
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "*/5 * * * *" # Geçici bugünkü üretim tetiklemesi; run başladıktan sonra günlük takvime döndürülecek
   workflow_dispatch:
