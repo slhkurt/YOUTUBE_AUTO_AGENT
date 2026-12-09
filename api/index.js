@@ -320,7 +320,7 @@ export default async function handler(req,res){
    if(!requireAutomation(req,res))return;
    const b=await getBody(req);if(!b.jobId)return json(res,400,{ok:false,error:"jobId gerekli"});
    const db=supabase(),{data:job,error:jobError}=await db.from("agent_automation_jobs").select("*").eq("id",b.jobId).single();if(jobError)throw jobError;
-   if(b.error){const {data,error}=await db.from("agent_automation_jobs").update({status:"failed",error_message:String(b.error).slice(0,1000),updated_at:new Date().toISOString()}).eq("id",job.id).select("id,status").single();if(error)throw error;return json(res,200,{ok:true,job:data});}
+   if(b.error){const patch={status:"failed",error_message:String(b.error).slice(0,1000),updated_at:new Date().toISOString()};if(job.content_type==="long"&&b.longVideoId)patch.long_video_id=String(b.longVideoId).slice(0,80);if(job.content_type==="shorts"&&Array.isArray(b.shortVideoIds)&&b.shortVideoIds.length){patch.short_video_id=String(b.shortVideoIds[0]).slice(0,80);patch.short_video_ids=b.shortVideoIds.map(x=>String(x).slice(0,80));}const {data,error}=await db.from("agent_automation_jobs").update(patch).eq("id",job.id).select("id,status,long_video_id,short_video_ids").single();if(error)throw error;return json(res,200,{ok:true,job:data,orphanUploadReviewRequired:Boolean(b.longVideoId||(b.shortVideoIds||[]).length)});}
    const ids=job.content_type==="long"?(b.longVideoId?[b.longVideoId]:[]):(Array.isArray(b.shortVideoIds)?b.shortVideoIds:[]);
    if(!ids.length)return json(res,400,{ok:false,error:"Yüklenen video kimliği bulunamadı"});
    if(new Set(ids).size!==ids.length)return json(res,400,{ok:false,error:"Yinelenen video kimliği bulundu"});
