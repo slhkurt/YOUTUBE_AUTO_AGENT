@@ -142,7 +142,7 @@ async function main(){
    try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:longId,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoIds:[]})});
    if(!done.ok)throw new Error("Uzun video yüklendi ancak kayıt güncellenemedi");
-   console.log("Uzun video yüklendi ve Türkiye saatine göre otomatik herkese açık yayın için planlandı:",longId);
+   console.log("Uzun video liste dışı yüklendi; YouTube işlemesi doğrulandı ve panelde kullanıcı onayına bırakıldı:",longId);
   }else{
    const items=script.short_videos||[];if(items.length!==4)throw new Error("Shorts üretimi 4 ayrı video içermiyor");
    const ids=[];
@@ -153,7 +153,7 @@ async function main(){
    }
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
-   console.log("Dört ayrı Shorts yüklendi ve Türkiye saatine göre otomatik herkese açık yayın için planlandı:",ids.join(", "));
+   console.log("Dört ayrı Shorts liste dışı yüklendi; YouTube işlemesi doğrulandı ve panelde kullanıcı onayına bırakıldı:",ids.join(", "));
   }
  }catch(e){if(!uploadedLongId&&e.videoId)uploadedLongId=e.videoId;await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId,shortVideoIds:uploadedShortIds})}).catch(()=>{});throw e;}
 }
