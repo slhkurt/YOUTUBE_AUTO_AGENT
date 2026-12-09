@@ -79,7 +79,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  if(!parts.length)throw new Error("Video sahnesi oluşturulamadı");
  const list=path.join(work,aspect+"-concat.txt");await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("\n"));
  const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);let duration=await probeDuration(output);
- const minimum=aspect==="long"?600:45,maximum=aspect==="long"?2700:180;
+ const minimum=aspect==="long"?480:45,maximum=aspect==="long"?720:180;
  let calibrated=false,finalFile=output;
  if(duration<minimum||duration>maximum){
   const target=duration<minimum?(aspect==="long"?610:50):(aspect==="long"?2690:170);
