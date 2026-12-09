@@ -218,7 +218,7 @@ export default async function handler(req,res){
   if(path==="seo/settings"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_channel_seo").select("*").eq("id",true).single();if(error)throw error;return json(res,200,data);}
   if(path==="seo/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),description=String(b.description_draft||"").slice(0,1000),keywords=normalizeChannelKeywords(b.keywords),pillars=Array.isArray(b.content_pillars)?b.content_pillars.map(x=>String(x).trim().slice(0,100)).filter(Boolean).slice(0,12):[];const {data,error}=await supabase().from("agent_channel_seo").upsert({id:true,description_draft:description,keywords,content_pillars:pillars,updated_at:new Date().toISOString()}).select("*").single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/settings"&&req.method==="GET"){if(!requireSession(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("*").eq("id",true).single();if(error)throw error;return json(res,200,data);}
-  if(path==="automation/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),db=supabase();if(b.enabled&&(!process.env.AUTOMATION_SECRET||!process.env.GEMINI_API_KEY||!process.env.TOKEN_ENCRYPTION_SECRET))return json(res,400,{ok:false,error:"Otomasyon için API anahtarları eksik"});const {data:current,error:currentError}=await db.from("agent_automation_settings").select("enabled").eq("id",true).single();if(currentError)throw currentError;const patch={enabled:Boolean(b.enabled),visibility:"public",language_mode:["alternating","tr","en"].includes(b.language_mode)?b.language_mode:"alternating",updated_at:new Date().toISOString()};if(b.enabled&&!current.enabled)patch.schedule_start_date=nextScheduledDate();const {data,error}=await db.from("agent_automation_settings").upsert({id:true,...patch}).select("*").single();if(error)throw error;return json(res,200,data);}
+  if(path==="automation/settings"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req),db=supabase();if(b.enabled&&(!process.env.AUTOMATION_SECRET||!process.env.GEMINI_API_KEY||!process.env.TOKEN_ENCRYPTION_SECRET))return json(res,400,{ok:false,error:"Otomasyon için API anahtarları eksik"});const {data:current,error:currentError}=await db.from("agent_automation_settings").select("enabled").eq("id",true).single();if(currentError)throw currentError;const patch={enabled:Boolean(b.enabled),visibility:"unlisted",language_mode:["alternating","tr","en"].includes(b.language_mode)?b.language_mode:"alternating",updated_at:new Date().toISOString()};if(b.enabled&&!current.enabled)patch.schedule_start_date=nextScheduledDate();const {data,error}=await db.from("agent_automation_settings").upsert({id:true,...patch}).select("*").single();if(error)throw error;return json(res,200,data);}
   if(path==="automation/test-script"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    const b=await getBody(req),db=supabase();
@@ -232,7 +232,7 @@ export default async function handler(req,res){
    const valid=sceneCount>=20&&spokenWords>=minimumWords;
    return json(res,200,{ok:true,testOnly:true,uploadAttempted:false,jobCreated:false,valid,topic:script.topic||topic,language,sceneCount,spokenWords,minimumWords,script});
   }
-  if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"public"});}
+  if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"unlisted"});}
   if(path==="automation/prepare"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    const db=supabase(),{data:settings,error:se}=await db.from("agent_automation_settings").select("*").eq("id",true).single();
@@ -262,7 +262,7 @@ export default async function handler(req,res){
     const {data:retryJob,error:retryError}=await db.from("agent_automation_jobs").update({status:"rendering",error_message:null,scheduled_publish_at:contentType==="long"?retrySchedule.long:existing.scheduled_publish_at,updated_at:new Date().toISOString()}).eq("id",existing.id).eq("status","failed").select("*").single();
     if(retryError)throw retryError;
     const {accessToken}=await freshAccessToken(connection);
-    return json(res,200,{ok:true,job:retryJob,script:retryJob.script_json,accessToken,contentType,sourceLongVideoId:retryJob.source_long_video_id,visibility:"public",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||10)*60:Number(settings.shorts_seconds||45)});
+    return json(res,200,{ok:true,job:retryJob,script:retryJob.script_json,accessToken,contentType,sourceLongVideoId:retryJob.source_long_video_id,visibility:"unlisted",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||10)*60:Number(settings.shorts_seconds||45)});
    }
    if(existing&&existing.status==="failed")return json(res,409,{ok:false,error:"Önceki üretimde hata var. Yinelenen yükleme oluşmaması için otomatik tekrar durduruldu; hata kaydını inceleyin.",jobId:existing.id});
    if(existing&&["prepared","rendering"].includes(existing.status))return json(res,409,{ok:false,error:"Bu tarihin üretimi zaten başlatılmış ancak tamamlanmamış. Yinelenen yüklemeyi önlemek için otomatik tekrar durduruldu; önce YouTube ve iş kaydı kontrol edilmeli.",jobId:existing.id,status:existing.status});
@@ -284,7 +284,7 @@ export default async function handler(req,res){
    }
    const publishSchedule=buildTurkeySchedule(date);const job={job_date:date,language,topic:script.topic||topic,content_type:contentType,source_long_video_id:sourceLongVideoId,cycle_day:cycleDay,status:"rendering",script_json:script,scheduled_publish_at:contentType==="long"?publishSchedule.long:null,short_scheduled_publish_at:contentType==="shorts"?publishSchedule.shorts:[],updated_at:new Date().toISOString()};
    const {data:saved,error:je}=await db.from("agent_automation_jobs").insert(job).select("id,job_date,language,topic,status,content_type,source_long_video_id,cycle_day").single();
-   if(je?.code==="23505")return json(res,409,{ok:false,error:"Bu tarih için başka bir çalışan üretimi başlattı. Yinelenen video engellendi."});if(je)throw je;return json(res,200,{ok:true,job:saved,script,accessToken,contentType,sourceLongVideoId,visibility:"public",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||10)*60:Number(settings.shorts_seconds||45)});
+   if(je?.code==="23505")return json(res,409,{ok:false,error:"Bu tarih için başka bir çalışan üretimi başlattı. Yinelenen video engellendi."});if(je)throw je;return json(res,200,{ok:true,job:saved,script,accessToken,contentType,sourceLongVideoId,visibility:"unlisted",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||10)*60:Number(settings.shorts_seconds||45)});
   }
   if(path==="automation/jobs"&&req.method==="GET"){if(!requireSession(req,res))return;const db=supabase(),{data,error}=await db.from("agent_automation_jobs").select("id,job_date,language,topic,status,content_type,long_video_id,short_video_id,short_video_ids,source_long_video_id,error_message,script_json,created_at,updated_at,approved_at,published_at,rejection_reason,scheduled_publish_at,short_scheduled_publish_at").order("created_at",{ascending:false}).limit(30);if(error)throw error;const jobs=data||[],scheduled=jobs.filter(x=>x.status==="scheduled");if(scheduled.length){try{const connection=await getConnection(db);if(connection){const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client}),allIds=[...new Set(scheduled.flatMap(job=>job.content_type==="long"?(job.long_video_id?[job.long_video_id]:[]):(job.short_video_ids||[])))],videoMap=new Map();for(let i=0;i<allIds.length;i+=50){const check=await yt.videos.list({part:["snippet","status"],id:allIds.slice(i,i+50)});for(const video of check.data.items||[])videoMap.set(video.id,video);}for(const job of scheduled){const ids=job.content_type==="long"?(job.long_video_id?[job.long_video_id]:[]):(job.short_video_ids||[]),videos=ids.map(id=>videoMap.get(id));if(ids.length&&videos.every(v=>v?.status?.privacyStatus==="public")){const publishedAt=videos.map(v=>v.snippet?.publishedAt).filter(Boolean).sort().at(-1)||new Date().toISOString();const {data:updated,error:updateError}=await db.from("agent_automation_jobs").update({status:"published",published_at:publishedAt,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","scheduled").select("status,published_at").single();if(!updateError&&updated)Object.assign(job,updated);}}}}catch(e){console.warn("Scheduled publication reconciliation:",e.message);}}return json(res,200,{jobs});}
   if(path==="automation/publish"&&req.method==="POST"){
@@ -323,7 +323,9 @@ export default async function handler(req,res){
    if(b.error){const {data,error}=await db.from("agent_automation_jobs").update({status:"failed",error_message:String(b.error).slice(0,1000),updated_at:new Date().toISOString()}).eq("id",job.id).select("id,status").single();if(error)throw error;return json(res,200,{ok:true,job:data});}
    const ids=job.content_type==="long"?(b.longVideoId?[b.longVideoId]:[]):(Array.isArray(b.shortVideoIds)?b.shortVideoIds:[]);
    if(!ids.length)return json(res,400,{ok:false,error:"Yüklenen video kimliği bulunamadı"});
-   if(job.status==="scheduled"||job.status==="published")return json(res,200,{ok:true,alreadyScheduled:true,job:{id:job.id,status:job.status}});
+   if(new Set(ids).size!==ids.length)return json(res,400,{ok:false,error:"Yinelenen video kimliği bulundu"});
+   if(job.status==="awaiting_approval")return json(res,200,{ok:true,alreadyUploaded:true,job:{id:job.id,status:job.status}});
+   if(!["rendering","uploaded"].includes(job.status))return json(res,409,{ok:false,error:"İş onay bekleyen yükleme durumunda değil"});
    const times=job.content_type==="long"?[job.scheduled_publish_at]:job.short_scheduled_publish_at;
    let publishTimes=Array.isArray(times)?times.slice():[];
    if(publishTimes.length!==ids.length||publishTimes.some(x=>!x||!Number.isFinite(Date.parse(x))||Date.parse(x)<=Date.now()+60000)){
@@ -331,33 +333,33 @@ export default async function handler(req,res){
     publishTimes=job.content_type==="long"?[refreshed.long]:refreshed.shorts;
    }
    if(job.content_type==="shorts"){
-    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("id,status,scheduled_publish_at").eq("content_type","long").eq("long_video_id",job.source_long_video_id).in("status",["published","scheduled"]).maybeSingle();
-    if(sourceError)throw sourceError;
-    if(!source)return json(res,409,{ok:false,error:"Shorts otomatik planlanamadı: ilişkili uzun video henüz planlanmış değil"});
-    if(source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)>=Date.parse(publishTimes[0]))return json(res,409,{ok:false,error:"Shorts yayın saati uzun videodan sonra olmalı"});
+    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("id,status,scheduled_publish_at").eq("content_type","long").eq("long_video_id",job.source_long_video_id).in("status",["awaiting_approval","published","scheduled"]).maybeSingle();
+    if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts için ilişkili uzun video kaydı doğrulanamadı"});
+    if(source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)>=Date.parse(publishTimes[0]))return json(res,409,{ok:false,error:"Shorts yayın saati ana videonun yayın saatinden sonra olmalı"});
    }
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"YouTube bağlantısı bulunamadı"});
-   const patch={status:"publishing",long_video_id:job.content_type==="long"?ids[0]:job.long_video_id,short_video_id:job.content_type==="shorts"?ids[0]:job.short_video_id,short_video_ids:job.content_type==="shorts"?ids:(job.short_video_ids||[]),scheduled_publish_at:job.content_type==="long"?publishTimes[0]:job.scheduled_publish_at,short_scheduled_publish_at:job.content_type==="shorts"?publishTimes:(job.short_scheduled_publish_at||[]),updated_at:new Date().toISOString()};
-   const {data:locked,error:lockError}=await db.from("agent_automation_jobs").update(patch).eq("id",job.id).in("status",["rendering","awaiting_approval","uploaded"]).select("id").maybeSingle();
-   if(lockError)throw lockError;
-   if(!locked)return json(res,409,{ok:false,error:"Video planlama işlemi başka bir istek tarafından başlatılmış"});
-   const changed=[];
+   const {data:locked,error:lockError}=await db.from("agent_automation_jobs").update({status:"publishing",updated_at:new Date().toISOString()}).eq("id",job.id).in("status",["rendering","uploaded"]).select("id").maybeSingle();
+   if(lockError)throw lockError;if(!locked)return json(res,409,{ok:false,error:"Yükleme doğrulaması başka bir istek tarafından başlatılmış"});
    try{
     const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
     const check=await yt.videos.list({part:["snippet","status","processingDetails"],id:ids}),found=check.data.items||[];
     if(found.length!==ids.length)throw new Error("Yüklenen videolar YouTube üzerinde doğrulanamadı");
-    for(const id of ids){const video=found.find(x=>x.id===id);if(!video||video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı kanala ait değil");if(video.status?.privacyStatus!=="unlisted")throw new Error("Video beklenen liste dışı yükleme durumunda değil");if(["rejected","failed","deleted"].includes(video.status?.uploadStatus)||["failed","terminated"].includes(video.processingDetails?.processingStatus)||video.status?.rejectionReason)throw new Error("YouTube videoyu işleme sırasında reddetti: "+(video.status?.rejectionReason||video.status?.uploadStatus||video.processingDetails?.processingStatus));if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("YouTube video işleme henüz tamamlanmadı; yayın planlanmadı");}
-    for(let i=0;i<ids.length;i++){await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:publishTimes[i]}}});changed.push(ids[i]);}
+    for(const id of ids){
+     const video=found.find(x=>x.id===id);
+     if(!video||video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı kanala ait değil");
+     if(video.status?.privacyStatus!=="unlisted")throw new Error("Video liste dışı değil; kullanıcı onayı olmadan işlem durduruldu");
+     if(["rejected","failed","deleted"].includes(video.status?.uploadStatus)||["failed","terminated"].includes(video.processingDetails?.processingStatus)||video.status?.rejectionReason)throw new Error("YouTube videoyu işleme sırasında reddetti: "+(video.status?.rejectionReason||video.status?.uploadStatus||video.processingDetails?.processingStatus));
+     if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("YouTube video işleme henüz tamamlanmadı; onaya sunulmadı");
+    }
     const now=new Date().toISOString();
-    const {data:scheduled,error:scheduleError}=await db.from("agent_automation_jobs").update({status:"scheduled",approved_at:null,published_at:null,error_message:null,updated_at:now}).eq("id",job.id).eq("status","publishing").select("id,status,scheduled_publish_at,short_scheduled_publish_at,long_video_id,short_video_ids").single();
-    if(scheduleError)throw scheduleError;
-    return json(res,200,{ok:true,job:scheduled,videoIds:ids,scheduledAt:publishTimes,timeZone:"Europe/Istanbul",visibility:"public",approvalRequired:false});
+    const patch={status:"awaiting_approval",long_video_id:job.content_type==="long"?ids[0]:job.long_video_id,short_video_id:job.content_type==="shorts"?ids[0]:job.short_video_id,short_video_ids:job.content_type==="shorts"?ids:(job.short_video_ids||[]),scheduled_publish_at:job.content_type==="long"?publishTimes[0]:job.scheduled_publish_at,short_scheduled_publish_at:job.content_type==="shorts"?publishTimes:(job.short_scheduled_publish_at||[]),approved_at:null,published_at:null,error_message:null,updated_at:now};
+    const {data:pending,error:saveError}=await db.from("agent_automation_jobs").update(patch).eq("id",job.id).eq("status","publishing").select("id,status,scheduled_publish_at,short_scheduled_publish_at,long_video_id,short_video_ids").single();
+    if(saveError)throw saveError;
+    return json(res,200,{ok:true,job:pending,videoIds:ids,visibility:"unlisted",approvalRequired:true,message:"Videolar liste dışı yüklendi ve kullanıcı onayı bekliyor. Herkese açık yayın yapılmadı."});
    }catch(e){
-    const rollbackErrors=[];
-    for(const id of changed){try{const {client}=await freshAccessToken(connection);await google.youtube({version:"v3",auth:client}).videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});}catch(re){rollbackErrors.push(re.message);}}
-    const message=String(e.message||"Otomatik planlı yayın başarısız");
-    await db.from("agent_automation_jobs").update({status:"awaiting_approval",error_message:(message+(rollbackErrors.length?"; geri alma uyarısı: "+rollbackErrors.join("; "):"")).slice(0,1000),updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","publishing");
-    return json(res,502,{ok:false,error:message,rollbackWarnings:rollbackErrors});
+    const message=String(e.message||"Yükleme doğrulaması başarısız");
+    await db.from("agent_automation_jobs").update({status:"failed",error_message:message.slice(0,1000),updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","publishing");
+    return json(res,502,{ok:false,error:message});
    }
   }
   return json(res,404,{ok:false,error:"Endpoint not found"});
