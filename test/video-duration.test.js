@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertVideoDuration } from "../lib/video-duration.js";
+import { assertVideoDuration, buildAtempoFilter } from "../lib/video-duration.js";
 
 test("long videos accept the inclusive 10-20 minute range", () => {
   assert.doesNotThrow(() => assertVideoDuration(600, 720, "Uzun video"));
@@ -21,4 +21,10 @@ test("non-finite video duration is rejected", () => {
 test("Shorts keep their target-based duration tolerance", () => {
   assert.doesNotThrow(() => assertVideoDuration(45, 45, "Shorts 1"));
   assert.throws(() => assertVideoDuration(20, 45, "Shorts 1"), /hedef dışı/);
+});
+
+test("overlength calibration creates safe chained atempo filters", () => {
+  assert.equal(buildAtempoFilter(1), "");
+  assert.equal(buildAtempoFilter(1.5), "atempo=1.50000");
+  assert.equal(buildAtempoFilter(4.5), "atempo=2.0,atempo=2.00000,atempo=1.12500");
 });
