@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import { google } from "googleapis";
-import { assertVideoDuration as assertDuration } from "../lib/video-duration.js";
+import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
 const secret=process.env.AUTOMATION_SECRET;
@@ -42,7 +42,16 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  }
  if(!parts.length)throw new Error("Video sahnesi oluşturulamadı");
  const list=path.join(work,aspect+"-concat.txt");await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("\n"));
- const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);const duration=await probeDuration(output);return {file:output,duration};
+ const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);let duration=await probeDuration(output);
+ if(aspect==="long"&&duration>1200){
+  const target=1170,filter=buildAtempoFilter(duration/target),calibrated=path.join(work,"long-calibrated.mp4");
+  console.log("Uzun video 20 dakikayı aştı; otomatik süre kalibrasyonu uygulanıyor:",duration.toFixed(1),"sn");
+  await run("ffmpeg",["-y","-i",output,"-map","0:v:0","-map","0:a:0","-filter:a",filter,"-c:v","copy","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",calibrated]);
+  duration=await probeDuration(calibrated);
+  if(duration>1200)throw new Error("Otomatik süre kalibrasyonu sonrasında video hâlâ 20 dakikayı aşıyor: "+duration.toFixed(1)+" sn");
+  return {file:calibrated,duration,calibrated:true};
+ }
+ return {file:output,duration,calibrated:false};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
  const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\r\n]+/g," ").trim();const title=rawTitle.slice(0,100);
