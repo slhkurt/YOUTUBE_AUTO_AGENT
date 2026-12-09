@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assertVideoDuration, buildAtempoFilter } from "../lib/video-duration.js";
+import { cleanMetadataText, sanitizeYoutubeDescription } from "../lib/youtube-metadata.js";
 
 test("long videos accept the inclusive 10-20 minute range", () => {
   assert.doesNotThrow(() => assertVideoDuration(600, 720, "Uzun video"));
@@ -27,4 +28,14 @@ test("overlength calibration creates safe chained atempo filters", () => {
   assert.equal(buildAtempoFilter(1), "");
   assert.equal(buildAtempoFilter(1.5), "atempo=1.50000");
   assert.equal(buildAtempoFilter(4.5), "atempo=2.0,atempo=2.0,atempo=1.12500");
+});
+
+test("YouTube descriptions strip HTML and invalid control characters", () => {
+  assert.equal(cleanMetadataText('<a href="https://example.com">Artist</a> &amp; name\u0000'), "Artist & name");
+  assert.equal(sanitizeYoutubeDescription("Merhaba\u0000\u0001 dünya\n\n#Bilim"), "Merhaba dünya\n\n#Bilim");
+});
+
+test("YouTube descriptions stay below the UTF-8 byte limit", () => {
+  const result = sanitizeYoutubeDescription("İ".repeat(5000), 4500);
+  assert.ok(Buffer.byteLength(result, "utf8") <= 4500);
 });
