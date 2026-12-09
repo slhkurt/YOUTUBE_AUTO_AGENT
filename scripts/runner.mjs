@@ -82,7 +82,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  const minimum=aspect==="long"?480:45,maximum=aspect==="long"?720:180;
  let calibrated=false,finalFile=output;
  if(duration<minimum||duration>maximum){
-  const target=duration<minimum?(aspect==="long"?610:50):(aspect==="long"?2690:170);
+  const target=duration<minimum?(aspect==="long"?490:50):(aspect==="long"?710:170);
   const filter=buildAtempoFilter(duration/target);
   const calibratedFile=path.join(work,aspect+"-calibrated.mp4");
   const videoFilters=duration<target?["-vf","tpad=stop_mode=clone:stop_duration="+(target-duration).toFixed(3)]:[];
