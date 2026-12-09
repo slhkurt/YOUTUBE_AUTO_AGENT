@@ -59,8 +59,8 @@ Bir sonraki içerik planında yalnızca tek metriğe göre karar verme. CTR dü�
 Sahte izlenme, bot abone, yorum spam'i, izlenme satın alma, yanıltıcı etiket ve karşılıklı etkileşim grupları kullanılmaz. Ücretli tanıtım ayrı bir Google Ads kararıdır; bütçe ve açık onay olmadan başlatılmaz. İzlenme veya gelir garantisi verilmez.
 
 ## Yayın döngüsü
-- 1. gün: bir adet yaklaşık 10 dakikalık uzun video.
-- 2. gün: o uzun videodan türetilen dört farklı, yaklaşık 45 saniyelik Shorts.
+- 1. gün: ayarlanan 10-45 dakika aralığında bir adet özgün uzun video.
+- 2. gün: o uzun videodan türetilen dört farklı, 45-180 saniye aralığında Shorts.
 - Sonraki günlerde aynı döngü sürer.
 - İlk yüklemeler liste dışı kalır. Herkese açık yayın için panelde açık kullanıcı onayı gerekir.
 
