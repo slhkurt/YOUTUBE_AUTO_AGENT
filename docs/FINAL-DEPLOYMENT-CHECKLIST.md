@@ -11,7 +11,7 @@ Bu belge, dağıtım öncesi işleri tekrar tekrar yapmamak ve son canlıya geç
 - [x] Bulut üretim işçisi otomasyon kapalıyken elle tetiklemeyle başlatılamaz.
 - [x] Build, syntax, test ve dependency audit CI kontrolleri mevcut.
 - [x] Dependabot npm ve GitHub Actions bağımlılıklarını haftalık izler.
-- [ ] Vercel üretim dağıtımı (bilerek son aşamaya bırakıldı).
+- [ ] Son kod değişikliklerinin Vercel Production dağıtımının Ready olması ve canlı API doğrulaması.
 
 ## Son dağıtım öncesi Vercel ortam değişkenleri
 
@@ -46,6 +46,8 @@ GitHub Actions repository secrets:
 ## Güvenli yayın ilkeleri
 
 - Otomasyon varsayılan olarak kapalı kalır.
+- Otomasyon etkinleştirilse bile içerikler otomatik olarak herkese açık yapılmaz; her video için panelden açık onay zorunludur.
+- API ve veritabanı görünürlüğü varsayılan olarak `unlisted` kalır.
 - Üretilen videolar liste dışı kalır.
 - Herkese açık yayın için panelde her iş özelinde açık onay gerekir.
 - İlk canlı doğrulamalar tamamlanmadan otomasyon etkinleştirilmez.
