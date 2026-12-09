@@ -4,6 +4,7 @@ import os from "node:os";
 import { spawn } from "node:child_process";
 import { google } from "googleapis";
 import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
+import { sanitizeYoutubeDescription, cleanMetadataText } from "../lib/youtube-metadata.js";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
 const secret=process.env.AUTOMATION_SECRET;
@@ -20,9 +21,9 @@ async function commonsImage(query,dest){
  try{
   const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","1");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
   const r=await fetch(u,{headers:{"User-Agent":"YouTubeAutoAgent/1.0 (personal content automation)"} });if(!r.ok)return null;const j=await r.json();const page=Object.values(j.query?.pages||{})[0];const info=page?.imageinfo?.[0];if(!info?.thumburl)return null;
-  const license=info.extmetadata?.LicenseShortName?.value||"License not specified";if(license.toUpperCase().includes("NC")||license.toUpperCase().includes("ND")||(!license.toUpperCase().includes("CC0")&&!license.toLowerCase().includes("public domain")&&!license.toUpperCase().includes("CC BY")))return null;const author=info.extmetadata?.Artist?.value||"Author not listed";const source=info.descriptionurl||info.url;
+  const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");if(license.toUpperCase().includes("NC")||license.toUpperCase().includes("ND")||(!license.toUpperCase().includes("CC0")&&!license.toLowerCase().includes("public domain")&&!license.toUpperCase().includes("CC BY")))return null;const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");const source=String(info.descriptionurl||info.url||"").replace(/[<>\u0000-\u001f]/g,"");
   const img=await fetch(info.thumburl);if(!img.ok)return null;await fs.writeFile(dest,Buffer.from(await img.arrayBuffer()));
-  return {path:dest,credit:"Image: "+page.title+" — "+author+" — "+license+" — "+source};
+  return {path:dest,credit:"Image: "+cleanMetadataText(page.title)+" — "+author+" — "+license+" — "+source};
  }catch{return null;}
 }
 async function render(scenes,aspect,language,title,attributions,options={}){
@@ -55,7 +56,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
  const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\r\n]+/g," ").trim();const title=rawTitle.slice(0,100);
- const description=String(short?(script.short_description||script.description):(script.description||"")).slice(0,4800);
+ const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
  const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>x.trim()).filter(Boolean))].slice(0,15);
  const result=await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(file)}});
  return result.data.id;
