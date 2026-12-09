@@ -10,8 +10,8 @@ test("long videos accept the inclusive 8-12 minute range", () => {
 });
 
 test("long videos outside 8-12 minutes are rejected", () => {
-  assert.throws(() => assertVideoDuration(479.9, 600, "Uzun video"), /8-12 dakika/g);
-  assert.throws(() => assertVideoDuration(720.1, 600, "Uzun video"), /10-45 dakika/);
+  assert.throws(() => assertVideoDuration(479.9, 600, "Uzun video"), /8-12 dakika/);
+  assert.throws(() => assertVideoDuration(720.1, 600, "Uzun video"), /8-12 dakika/);
 });
 
 test("non-finite video duration is rejected", () => {
