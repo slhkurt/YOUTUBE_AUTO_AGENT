@@ -4,7 +4,7 @@ import os from "node:os";
 import { spawn } from "node:child_process";
 import { google } from "googleapis";
 import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
-import { sanitizeYoutubeDescription, cleanMetadataText } from "../lib/youtube-metadata.js";
+import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata } from "../lib/youtube-metadata.js";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
 const secret=process.env.AUTOMATION_SECRET;
@@ -96,7 +96,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
 async function uploadVideo(youtube,file,script,privacy,short=false){
  const rawTitle=String(short?(script.short_title||script.title)+" #Shorts":script.title||"").replace(/[\\r\\n]+/g," ").trim();const title=rawTitle.slice(0,100);
  const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
- const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>x.trim()).filter(Boolean))].slice(0,15);
+ const metadataIssues=validateYoutubeMetadata({title,description,tags:script.tags||[]},{language:script.language||"tr",short});if(metadataIssues.length)throw new Error("Yükleme öncesi SEO metadata kalite kontrolü başarısız: "+metadataIssues.join("; "));const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>x.trim()).filter(Boolean))].slice(0,15);
  const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
  const insertAndVerify=async input=>{
   const id=await insert(input);if(!id)throw new Error("YouTube yüklemesi video kimliği döndürmedi");
