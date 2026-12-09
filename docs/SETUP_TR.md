@@ -26,7 +26,7 @@ OAuth consent screen test modundaysa yenileme belirteçleri 7 gün sonra geçers
 Bağlı YouTube-Auto-Manager Supabase projesinde bu migration tarafımdan uygulandı ve agent_automation_settings, agent_youtube_connections, agent_automation_jobs tabloları doğrulandı. Farklı/yeni Supabase projesi kullanırsanız supabase/migrations/20261207121718_youtube_auto_agent_schema.sql içeriğini SQL Editor'de çalıştırın.
 
 ## 4. İlk giriş ve YouTube bağlantısı
-Vercel dağıtımı tamamlandıktan sonra web adresini açın. APP_ACCESS_PASSWORD ile giriş yapın ve YouTube kanalını bağlayın. Otomasyon varsayılan olarak kapalı, yükleme görünürlüğü liste dışı olmalıdır. Uzun video hedefi 10-45 dakika, Shorts hedefi 45-180 saniye aralığındadır; YouTube kanalında mevcut yükleme yetkisini aşan bir süre seçmeyin. Her video, herkese açık yayın planına aktarılmadan önce panelde ayrı ayrı incelenip açıkça onaylanmalıdır.
+Vercel dağıtımı tamamlandıktan sonra web adresini açın. APP_ACCESS_PASSWORD ile giriş yapın ve YouTube kanalını bağlayın. Otomasyon varsayılan olarak kapalı, yükleme görünürlüğü liste dışı olmalıdır. Uzun video hedefi 8-12 dakika, Shorts hedefi 45-180 saniye aralığındadır; YouTube kanalında mevcut yükleme yetkisini aşan bir süre seçmeyin. Her video, herkese açık yayın planına aktarılmadan önce panelde ayrı ayrı incelenip açıkça onaylanmalıdır.
 
 ## 5. GitHub Actions bulut çalışanı (önerilen; Termux gerekmez)
 GitHub deposunda **Settings → Secrets and variables → Actions** bölümünde şu iki secret bulunmalıdır:
