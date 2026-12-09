@@ -27,7 +27,7 @@ GitHub deposunda **Settings → Secrets and variables → Actions → New reposi
 
 Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` bulut iş akışında üretim alias'ı olarak tanımlıdır.
 
-`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. Zamanlanmış iş önce yalnızca `/api/automation/status` üzerinden durumu kontrol eder. Zamanlanmış çalışmada otomasyon kapalıysa FFmpeg/eSpeak kurulumu, npm bağımlılıkları ve üretim işçisi atlanır. Elle başlatma yalnızca render smoke testi içindir; tam üretim işçisi her durumda sunucu tarafındaki `enabled=true` kontrolüne bağlıdır. İsteğe bağlı Gemini senaryo testi ayrıca API kotası kullanır; iş oluşturmaz ve YouTube'a yükleme yapmaz. Otomasyon açıkken ilk gün yaklaşık 12 dakikalık hedefle bir uzun video, ertesi gün aynı dilde dört ayrı 45 saniyelik Shorts üretir. Uzun videonun gerçek MP4 süresi yüklemeden önce 10-20 dakika aralığında doğrulanır; bu aralığın dışındaki dosya yüklenmez. Uzun video Türkiye saatiyle 19:00'a, Shorts videoları 12:00, 15:00, 18:00 ve 21:00 saatlerine otomatik planlanır. İçerik döngüsü Türkçe/İngilizce dönüşümlüdür.
+`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. Zamanlanmış iş önce yalnızca `/api/automation/status` üzerinden durumu kontrol eder. Zamanlanmış çalışmada otomasyon kapalıysa FFmpeg/eSpeak kurulumu, npm bağımlılıkları ve üretim işçisi atlanır. Elle başlatma yalnızca render smoke testi içindir; tam üretim işçisi her durumda sunucu tarafındaki `enabled=true` kontrolüne bağlıdır. İsteğe bağlı Gemini senaryo testi ayrıca API kotası kullanır; iş oluşturmaz ve YouTube'a yükleme yapmaz. Otomasyon açıkken ilk gün yaklaşık 12 dakikalık hedefle bir uzun video, ertesi gün aynı dilde dört ayrı 45 saniyelik Shorts üretir. Uzun videonun gerçek MP4 süresi yüklemeden önce 10-45 dakika aralığında doğrulanır; ancak kanalın YouTube yükleme yetkisi 15 dakika ile sınırlıysa üretim hedefi 10-14 dakika aralığında tutulur. Shorts videoları 45-180 saniye aralığında hazırlanabilir. Türkiye saatiyle yayın saatleri yalnızca kullanıcı onayından sonra YouTube planına aktarılır. İçerik döngüsü Türkçe/İngilizce dönüşümlüdür.
 
 ## Geliştirme
     npm install
@@ -41,7 +41,7 @@ Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` 
 
 ## Güvenlik ve yayın onayı
 - YouTube yüklemeleri liste dışı yapılır.
-- Panelde otomasyon etkinleştirildiğinde videolar kullanıcı onayı beklemeden Türkiye saatine göre otomatik olarak herkese açık yayın için planlanır.
+- Panelde otomasyon etkinleştirildiğinde yalnızca içerik üretimi başlar; videolar liste dışı yüklenir ve her biri kullanıcı onayı bekler.
 - Otomasyon başlangıçta kapalı tutulur.
 - Anahtarlar GitHub Actions Secrets ve Vercel Environment Variables içinde tutulmalıdır.
 - İşçi başarısız üretimde yinelenen yüklemeyi otomatik olarak tekrar denemez.
