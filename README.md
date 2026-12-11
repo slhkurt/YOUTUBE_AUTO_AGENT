@@ -8,7 +8,7 @@ AI destekli YouTube içerik araştırma, üretim ve yayınlama otomasyonu.
 - Seslendirme, altyazı, görsel ve kurgu
 - SEO başlık, açıklama ve etiketler
 - YouTube OAuth ile güvenli yükleme
-- Liste dışı yükleme; her video için kullanıcı onayından sonra Türkiye saatine göre planlı yayın
+- Kullanıcı onayı olmadan otomatik herkese açık yükleme ve yayın
 - Analitik verilerle içerik geri bildirimi
 
 ## Mimari
@@ -27,7 +27,7 @@ GitHub deposunda **Settings → Secrets and variables → Actions → New reposi
 
 Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` bulut iş akışında üretim alias'ı olarak tanımlıdır.
 
-`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. Zamanlanmış iş önce yalnızca `/api/automation/status` üzerinden durumu kontrol eder. Zamanlanmış çalışmada otomasyon kapalıysa FFmpeg/eSpeak kurulumu, npm bağımlılıkları ve üretim işçisi atlanır. Elle başlatma yalnızca render smoke testi içindir; tam üretim işçisi her durumda sunucu tarafındaki `enabled=true` kontrolüne bağlıdır. İsteğe bağlı Gemini senaryo testi ayrıca API kotası kullanır; iş oluşturmaz ve YouTube'a yükleme yapmaz. Otomasyon açıkken ilk gün ayarlanan 8-12 dakikalık hedefle bir uzun video, ertesi gün aynı dilde dört ayrı 45-180 saniyelik Shorts üretir. Uzun videonun gerçek MP4 süresi yüklemeden önce 8-12 dakika aralığında doğrulanır; ancak kanalın YouTube yükleme yetkisi 15 dakika ile sınırlıysa üretim hedefi 8-12 dakika aralığında tutulur. Shorts videoları 45-180 saniye aralığında hazırlanabilir. Türkiye saatiyle yayın saatleri yalnızca kullanıcı onayından sonra YouTube planına aktarılır. İçerik döngüsü Türkçe/İngilizce dönüşümlüdür.
+`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. Zamanlanmış iş önce yalnızca `/api/automation/status` üzerinden durumu kontrol eder. Zamanlanmış çalışmada otomasyon kapalıysa FFmpeg/eSpeak kurulumu, npm bağımlılıkları ve üretim işçisi atlanır. Elle başlatma yalnızca render smoke testi içindir; tam üretim işçisi her durumda sunucu tarafındaki `enabled=true` kontrolüne bağlıdır. İsteğe bağlı Gemini senaryo testi ayrıca API kotası kullanır; iş oluşturmaz ve YouTube'a yükleme yapmaz. Otomasyon açıkken ilk gün ayarlanan 8-12 dakikalık hedefle bir uzun video, ertesi gün aynı dilde dört ayrı 45-180 saniyelik Shorts üretir. Uzun videonun gerçek MP4 süresi yüklemeden önce 8-12 dakika aralığında doğrulanır; ancak kanalın YouTube yükleme yetkisi 15 dakika ile sınırlıysa üretim hedefi 8-12 dakika aralığında tutulur. Shorts videoları 45-180 saniye aralığında hazırlanabilir. Uzun videolar ve dört Shorts, üretim ve YouTube işleme doğrulaması tamamlanınca otomatik olarak herkese açık yayımlanır; kullanıcı onayı beklenmez. İçerik döngüsü Türkçe/İngilizce dönüşümlüdür.
 
 ## Geliştirme
     npm install
@@ -39,10 +39,11 @@ Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` 
 - Analytics verileri son 28 işlenmiş gün için çekilir; YouTube raporlarının 48–72 saatlik gecikmesi hesaba katılır ve sorgular 12 saat önbelleğe alınır.
 - Video performansına göre konu kümeleri çeşitlendirilir; yakın tarihli aynı başlıkların tekrarı önlenir.
 
-## Güvenlik ve yayın onayı
-- YouTube yüklemeleri liste dışı yapılır.
-- Panelde otomasyon etkinleştirildiğinde yalnızca içerik üretimi başlar; videolar liste dışı yüklenir ve her biri kullanıcı onayı bekler.
-- Otomasyon başlangıçta kapalı tutulur.
+## Güvenlik ve otomatik yayınlama
+- Otomasyon etkin ve YouTube bağlantısı geçerliyse bulut çalışanı videoları herkese açık (public) olarak yükler.
+- Kullanıcı onayı veya manuel yayın planlama adımı beklenmez.
+- Yükleme sonrası YouTube işleme durumu doğrulanır; hata oluşursa iş başarısız olarak kaydedilir ve otomatik yinelenen yükleme yapılmaz.
+- Otomasyon başlangıçta kapalı tutulur; kullanıcı panelden etkinleştirmelidir.
 - Anahtarlar GitHub Actions Secrets ve Vercel Environment Variables içinde tutulmalıdır.
 - İşçi başarısız üretimde yinelenen yüklemeyi otomatik olarak tekrar denemez.
 - Video üretimi ve YouTube API kotaları servis limitlerine tabidir.
