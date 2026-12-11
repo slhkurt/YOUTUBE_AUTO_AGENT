@@ -161,51 +161,68 @@ async function addBackgroundMusic(input,duration,title,aspect){
  return mixed;
 }
 async function render(scenes,aspect,language,title,attributions,options={}){
- const parts=[];
- const topicKey=String(title||"").replace(/\s+\|\s+Bölüm\s+\d+\/\d+$/i,"").trim().toLocaleLowerCase();
- let topicFallback=topicImageCache.get(topicKey)||null;
+ const parts=[],usedImages=new Set();
  for(let i=0;i<scenes.length;i++){
-  const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".png",caption=stem+".txt",video=stem+".mp4";
+  const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".png",video=stem+".mp4";
   const narration=safeText(scene.narration);if(!narration)continue;
   const voice=language==="tr"?"tr-TR-AhmetNeural":"en-US-GuyNeural";
   await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio]);
   let found=null;
   if(options.allowRemoteImages!==false){
-   if(geminiImageGenerationEnabled){console.log("AI görsel üretiliyor:",i+1,"/",scenes.length,"—",String(scene.visual_query||title).slice(0,100));found=await generateAiImage(scene,title,aspect,image);console.log("AI görsel hazır:",i+1,"—",Math.round((await fs.stat(image)).size/1024),"KB");}
-   else{
-    const visual=String(scene.visual_query||"").trim(),compact=visual.replace(/[^a-zA-Z0-9\s-]/g," ").split(/\s+/).filter(word=>word.length>2).slice(0,5).join(" ");
-    const voyagerAliases=/voyager\s*1/i.test(visual+" "+title)?["Voyager 1 spacecraft","Voyager spacecraft NASA","Voyager 1 NASA"]:[];
-    const queries=[visual,compact,visual.split(/[,.]/)[0],...voyagerAliases,title].filter((value,index,array)=>value&&array.indexOf(value)===index);
-    for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found)break;}
-    if(!found&&topicFallback){await fs.copyFile(topicFallback.path,image);found={path:image,credit:topicFallback.credit};}
-    if(!found)throw new Error("AI görsel üretimi ücret onayı bekliyor; lisanslı arşiv yedeği de bulunamadı: "+String(scene.visual_query||title).slice(0,120));
-   }
+   const visual=String(scene.visual_query||"").trim();
+   const compact=visual.replace(/[^a-zA-Z0-9\s-]/g," ").split(/\s+/).filter(word=>word.length>2).slice(0,7).join(" ");
+   const narrationTerms=narration.replace(/[^\p{L}\p{N}\s-]/gu," ").split(/\s+/).filter(word=>word.length>4).slice(0,6).join(" ");
+   const voyagerAliases=/voyager\s*1/i.test(visual+" "+title+" "+narration)?["Voyager 1 spacecraft NASA","Voyager spacecraft NASA","Voyager mission spacecraft"]:[];
+   const queries=[visual,compact,visual.split(/[,.]/)[0],narrationTerms,...voyagerAliases,title].filter((value,index,array)=>value&&array.indexOf(value)===index);
+   for(const query of queries){found=await commonsImage(query,image,usedImages);if(!found)found=await nasaImage(query,image,usedImages);if(found)break;}
+   if(!found)throw new Error("Bu sahne için farklı ve uygun ücretsiz görsel bulunamadı; tekrar eden tek görselle video oluşturulmadı: "+String(scene.visual_query||title).slice(0,120));
   }
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
-  else if(!found)throw new Error("Sahne için yapay zekâ görseli oluşturulamadı; görselsiz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
-  if(found){attributions.add(found.credit);if(!topicFallback){topicFallback={path:image,credit:found.credit};topicImageCache.set(topicKey,topicFallback);}}
-  const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/).slice(0,12);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
+  else if(!found)throw new Error("Sahne görseli bulunamadı; görselsiz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
+  if(found)attributions.add(found.credit);
+  const chunks=captionChunks(narration,aspect==="short"?6:7),audioDuration=await probeDuration(audio);
+  const totalWords=chunks.reduce((sum,chunk)=>sum+chunk.split(/\s+/).length,0)||1,captionFilters=[];
+  let elapsed=0;
+  for(let ci=0;ci<chunks.length;ci++){
+   const chunk=chunks[ci],count=chunk.split(/\s+/).length,segmentDuration=audioDuration*count/totalWords;
+   const start=elapsed,end=ci===chunks.length-1?audioDuration:elapsed+segmentDuration;elapsed=end;
+   const captionFile=stem+"-caption-"+ci+".txt",maxLine=aspect==="short"?22:35;
+   let currentLine="",wrapped=[];
+   for(const word of chunk.split(/\s+/)){
+    if((currentLine+" "+word).trim().length>maxLine){wrapped.push(currentLine);currentLine=word;}
+    else currentLine=(currentLine+" "+word).trim();
+   }
+   if(currentLine)wrapped.push(currentLine);
+   await fs.writeFile(captionFile,wrapped.join("\n"),"utf8");
+   captionFilters.push("drawtext=fontfile="+font+":textfile="+captionFile+":fontcolor=white:fontsize="+(aspect==="short"?"29":"35")+":line_spacing=8:box=1:boxcolor=black@0.62:boxborderw=14:x=(w-text_w)/2:y=h-text_h-"+(aspect==="short"?"145":"70")+":enable='between(t\,"+start.toFixed(3)+"\,"+end.toFixed(3)+")'");
+  }
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
-  const motion="zoompan=z='min(zoom+0.00008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";const vf=scale+","+motion+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
+  const pan=i%2===0?"sin(on/110)*iw*0.018":"-sin(on/110)*iw*0.018";
+  const motion="zoompan=z='min(zoom+0.00012,1.08)':x='iw/2-(iw/zoom/2)+"+pan+"':y='ih/2-(ih/zoom/2)+cos(on/130)*ih*0.012':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";
+  const vf=scale+","+motion+","+captionFilters.join(",");
   await run("ffmpeg",["-y","-loop","1","-i",image,"-i",audio,"-vf",vf,"-c:v","libx264","-tune","stillimage","-c:a","aac","-b:a","128k","-shortest","-pix_fmt","yuv420p","-r","30",video]);
   parts.push(video);
  }
  if(!parts.length)throw new Error("Video sahnesi oluşturulamadı");
- const list=path.join(work,aspect+"-concat.txt");await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("\n"));
- const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);let duration=await probeDuration(output);
+ const list=path.join(work,aspect+"-concat.txt");
+ await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("\n"));
+ const output=path.join(work,aspect+".mp4");
+ await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);
+ let duration=await probeDuration(output);
  const minimum=aspect==="long"?300:45,maximum=aspect==="long"?540:180;
  let calibrated=false,finalFile=output;
  if(duration<minimum||duration>maximum){
   const target=duration<minimum?(aspect==="long"?420:50):(aspect==="long"?420:170);
-  const filter=buildAtempoFilter(duration/target);
-  const calibratedFile=path.join(work,aspect+"-calibrated.mp4");
+  const filter=buildAtempoFilter(duration/target),calibratedFile=path.join(work,aspect+"-calibrated.mp4");
   const videoFilters=duration<target?["-vf","tpad=stop_mode=clone:stop_duration="+(target-duration).toFixed(3)]:["-vf","setpts=PTS/"+(duration/target).toFixed(8)];
   console.log(aspect==="long"?"Uzun video":"Shorts","süre aralığı dışında; otomatik kalibrasyon:",duration.toFixed(1),"->",target,"sn");
   await run("ffmpeg",["-y","-i",output,"-map","0:v:0","-map","0:a:0",...videoFilters,"-filter:a",filter,"-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",calibratedFile]);
   duration=await probeDuration(calibratedFile);finalFile=calibratedFile;calibrated=true;
  }
  assertDuration(duration,aspect==="long"?420:50,aspect==="long"?"Uzun video":"Shorts 1");
- return {file:finalFile,duration,calibrated};
+ const musicFile=await addBackgroundMusic(finalFile,duration,title,aspect);
+ console.log("Ücretsiz özgün arka plan müziği eklendi; konuşma sırasında otomatik kısılıyor.");
+ return {file:musicFile,duration,calibrated};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
  const rawTitle=String(short?(script.short_title||script.title):script.title||"").replace(/[\r\n]+/g," ").replace(/\s+#Shorts$/i,"").trim();const fittedTitle=fitYoutubeTitle(rawTitle,short?91:100);const title=short?(fittedTitle+" #Shorts").slice(0,100):fittedTitle;
@@ -246,7 +263,7 @@ async function main(){
  const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
  const data=await r.json();if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error(data.error||"Hazırlık isteği başarısız");}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
- const {job,script,accessToken,visibility,targetDurationSeconds,geminiApiKey:apiKey,geminiImageModel:apiImageModel,geminiImageGenerationEnabled:imageGenerationEnabled}=data;geminiApiKey=String(apiKey||"");geminiImageModel=String(apiImageModel||"gemini-3.1-flash-lite-image");geminiImageGenerationEnabled=imageGenerationEnabled===true;if(!job?.id||!accessToken||!script||!geminiApiKey)throw new Error("Sunucu üretim veya Gemini görsel verisini eksik döndürdü");console.log(geminiImageGenerationEnabled?"Sahne görselleri Gemini ile üretilecek.":"Ücretli AI görsel modu kapalı; lisanslı arşiv görselleri kullanılacak.");script.language=job.language;
+ const {job,script,accessToken,visibility,targetDurationSeconds}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("Ücretsiz Wikimedia/NASA görselleri, sahneye özel altyazılar ve özgün arka plan müziği kullanılacak.");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
