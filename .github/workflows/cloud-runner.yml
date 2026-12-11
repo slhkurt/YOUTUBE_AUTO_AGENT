@@ -81,7 +81,7 @@ jobs:
           console.log("Eski planlı video bölümleri iptal edildi ve gizlilik durumu doğrulandı (yalnızca yarına kalan özel ikinci bölüm):", data.cancelledVideoIds.join(", "));
           NODE
       - name: Install video tools
-        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
@@ -93,15 +93,15 @@ jobs:
           python3 -m edge_tts --version
           test -f "$FONT_PATH"
       - name: Install application dependencies
-        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: npm install --omit=dev
       - name: Verify code and caption regression tests
-        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: |
           npm run check
           npm test
       - name: Verify natural Turkish neural narration and timed subtitles
-        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: |
           python3 -m edge_tts --voice tr-TR-AhmetNeural --text "Merhaba, bu video için doğal Türkçe seslendirme ve zaman kodlu altyazı kalite kontrolü yapılıyor." --write-media "$RUNNER_TEMP/yaa-tts-smoke.mp3" --write-subtitles "$RUNNER_TEMP/yaa-tts-smoke.srt"
           test -s "$RUNNER_TEMP/yaa-tts-smoke.mp3"
@@ -109,9 +109,10 @@ jobs:
           grep -q -- '-->' "$RUNNER_TEMP/yaa-tts-smoke.srt"
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/yaa-tts-smoke.mp3"
       - name: Verify timed subtitles and background score in a real render
-        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.automation.outputs.enabled == 'true'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: node scripts/runner.mjs --render-smoke
       - name: Validate worker configuration
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: |
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
