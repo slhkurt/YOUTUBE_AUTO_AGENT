@@ -86,7 +86,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   const target=duration<minimum?(aspect==="long"?490:50):(aspect==="long"?710:170);
   const filter=buildAtempoFilter(duration/target);
   const calibratedFile=path.join(work,aspect+"-calibrated.mp4");
-  const videoFilters=duration<target?["-vf","tpad=stop_mode=clone:stop_duration="+(target-duration).toFixed(3)]:[];
+  const videoFilters=duration<target?["-vf","tpad=stop_mode=clone:stop_duration="+(target-duration).toFixed(3)]:["-vf","setpts=PTS/"+(duration/target).toFixed(8)];
   console.log(aspect==="long"?"Uzun video":"Shorts","süre aralığı dışında; otomatik kalibrasyon:",duration.toFixed(1),"->",target,"sn");
   await run("ffmpeg",["-y","-i",output,"-map","0:v:0","-map","0:a:0",...videoFilters,"-filter:a",filter,"-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",calibratedFile]);
   duration=await probeDuration(calibratedFile);finalFile=calibratedFile;calibrated=true;
