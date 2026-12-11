@@ -317,7 +317,7 @@ async function renderSmoke(){
 async function main(){
  if(process.argv.includes("--render-smoke")){await renderSmoke();return;}
  if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
- const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
+ let kaggleResearch=[];\n if(process.env.KAGGLE_RESEARCH_PATH){try{const parsed=JSON.parse(await fs.readFile(process.env.KAGGLE_RESEARCH_PATH,"utf8"));if(Array.isArray(parsed))kaggleResearch=parsed.slice(0,24);}catch(error){console.warn("Kaggle araştırma metadata dosyası okunamadı; mevcut YouTube araştırmasıyla devam edilecek:",String(error.message||error).slice(0,160));}}\n console.log("Kaggle araştırma metadata kaydı:",kaggleResearch.length);\n const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:JSON.stringify({kaggleResearch})});
  const data=await r.json();if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error(data.error||"Hazırlık isteği başarısız");}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
  const {job,script,accessToken,visibility,targetDurationSeconds}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("Ücretsiz Wikimedia/NASA görselleri, sahneye özel altyazılar ve özgün arka plan müziği kullanılacak.");script.language=job.language;
