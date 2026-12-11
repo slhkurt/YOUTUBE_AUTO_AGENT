@@ -28,3 +28,15 @@ test("rejects narration too long for two safe parts", () => {
 test("rejects missing narration scenes", () => {
   assert.throws(() => splitScenesIntoParts([{ narration: " " }]), /sahnesi bulunamadı/);
 });
+
+test("splits a seven-minute target when narration would force robotic speed-up", () => {
+  const scenes = Array.from({ length: 24 }, (_, i) => scene(74, i));
+  const parts = splitScenesIntoParts(scenes, {
+    splitThresholdWords: 1218,
+    maximumWords: 2538,
+    minimumScenesPerPart: 5
+  });
+  assert.equal(parts.length, 2);
+  const wordCounts = parts.map(part => part.reduce((n, item) => n + item.narration.split(/\\s+/).length, 0));
+  assert.ok(wordCounts.every(count => count >= 700 && count <= 1100));
+});
