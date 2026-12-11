@@ -54,6 +54,26 @@ async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
 }
 
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
+function parseSrtCaptionCues(source,maxWords=7){
+ const parseTime=value=>{const match=value.trim().match(/^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})$/);return match?Number(match[1])*3600+Number(match[2])*60+Number(match[3])+Number(match[4])/1000:NaN;};
+ const words=[];
+ for(const block of String(source||"").replace(/^\uFEFF/,"").replace(/\r/g,"").split(/\n{2,}/)){
+  const lines=block.split("\n"),index=lines.findIndex(line=>line.includes("-->"));
+  if(index<0)continue;
+  const [startText,endText]=lines[index].split("-->").map(x=>x.trim().split(/\s+/)[0]);
+  const start=parseTime(startText),end=parseTime(endText),text=cleanCaptionText(lines.slice(index+1).join(" "));
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!text)continue;
+  const parts=text.split(/\s+/).filter(Boolean),span=(end-start)/Math.max(1,parts.length);
+  for(let i=0;i<parts.length;i++)words.push({text:parts[i],start:start+i*span,end:start+(i+1)*span});
+ }
+ const cues=[];
+ for(let i=0;i<words.length;i+=maxWords){
+  const group=words.slice(i,i+maxWords);
+  if(group.length)cues.push({text:group.map(x=>x.text).join(" "),start:group[0].start,end:group[group.length-1].end});
+ }
+ return cues;
+}
+
 const commonsImageCache=new Map();
 async function commonsImage(query,dest,usedImages=new Set()){
  const key=String(query||"").trim().toLowerCase();if(!key)return null;
@@ -140,11 +160,17 @@ async function nasaImage(query,dest,usedImages=new Set()){
 async function addBackgroundMusic(input,duration,title,aspect){
  const music=path.join(work,aspect+"-ambient-score.mp3"),mixed=path.join(work,aspect+"-with-music.mp4");
  const mood=/space|voyager|planet|universe|uzay|gezegen|evren|mystery|secret|sır|gizem|history|tarih|ancient|antik/i.test(title||"")?"mystery":/technology|science|bilim|robot|computer|teknoloji|gelecek/i.test(title||"")?"science":"documentary";
- const notes=mood==="mystery"?[73.42,110,164.81,220]:mood==="science"?[65.41,130.81,196,261.63]:[82.41,123.47,185,246.94];
- const inputs=notes.map(f=>["-f","lavfi","-i","sine=frequency="+f+":sample_rate=44100:duration="+duration.toFixed(3)]).flat();
- const graph="[0:a]volume=0.006,lowpass=f=180[b];[1:a]volume=0.004,lowpass=f=520[p1];[2:a]volume=0.0028,lowpass=f=900[p2];[3:a]volume=0.0015,tremolo=f=0.16:d=0.45,lowpass=f=1500[p3];[b][p1][p2][p3]amix=inputs=4:duration=longest:normalize=0,afade=t=in:st=0:d=2,afade=t=out:st="+Math.max(0,duration-4).toFixed(3)+":d=4[m]";
- await run("ffmpeg",["-y",...inputs,"-filter_complex",graph,"-map","[m]","-c:a","libmp3lame","-q:a","7",music]);
- await run("ffmpeg",["-y","-i",input,"-i",music,"-filter_complex","[1:a]aresample=44100[m];[m][0:a]sidechaincompress=threshold=0.012:ratio=6:attack=25:release=650:makeup=1[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[a]","-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",mixed]);
+ const chords={
+  mystery:[[146.83,174.61,220],[130.81,164.81,196],[110,146.83,174.61],[123.47,164.81,196]],
+  science:[[164.81,196,246.94],[130.81,164.81,196],[146.83,174.61,220],[110,146.83,174.61]],
+  documentary:[[164.81,196,246.94],[130.81,164.81,196],[146.83,174.61,220],[123.47,164.81,196]]
+ }[mood];
+ const frequency=index=>"if(lt(mod(t\\,32)\\,8)\\,"+chords[0][index]+"\\,if(lt(mod(t\\,32)\\,16)\\,"+chords[1][index]+"\\,if(lt(mod(t\\,32)\\,24)\\,"+chords[2][index]+"\\,"+chords[3][index]+")))";
+ const expression=chords[0].map((_,i)=>"0.035*sin(2*PI*("+frequency(i)+")*t)+0.009*sin(2*PI*(("+frequency(i)+")*2.002)*t)").join("+")+"+0.012*sin(2*PI*(("+frequency(0)+")/2)*t)";
+ const source="aevalsrc="+expression+":s=44100:d="+duration.toFixed(3)+":c=mono";
+ const scoreFilter="highpass=f=55,lowpass=f=2400,chorus=0.5:0.9:50|60:0.4|0.3:0.25|0.3:2|3,aecho=0.8:0.7:60|120:0.25|0.15,volume=0.8,afade=t=in:st=0:d=3,afade=t=out:st="+Math.max(0,duration-5).toFixed(3)+":d=5";
+ await run("ffmpeg",["-y","-f","lavfi","-i",source,"-af",scoreFilter,"-c:a","libmp3lame","-q:a","5",music]);
+ await run("ffmpeg",["-y","-i",input,"-i",music,"-filter_complex","[1:a]aresample=44100,volume=0.9[m];[m][0:a]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=650:makeup=1[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[a]","-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",mixed]);
  return mixed;
 }
 async function createFreeIllustration(scene,title,aspect,index,dest){
@@ -196,8 +222,8 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  for(let i=0;i<scenes.length;i++){
   const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".png",video=stem+".mp4";
   const narration=cleanCaptionText(safeText(scene.narration));if(!narration)continue;
-  const voice=language==="tr"?"tr-TR-AhmetNeural":"en-US-GuyNeural";
-  await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio]);
+  const voice=language==="tr"?"tr-TR-AhmetNeural":"en-US-GuyNeural",subtitleFile=stem+".srt";
+  await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio,"--write-subtitles",subtitleFile]);
   let found=null;
   if(options.allowRemoteImages!==false){
    const visual=String(scene.visual_query||"").trim();
@@ -211,12 +237,13 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   if(!found&&options.allowRemoteImages===false){if(options.proceduralImages)found=await createFreeIllustration(scene,title,aspect,i,image);else await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   else if(!found)throw new Error("Sahne görseli bulunamadı; görselsiz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
   if(found)attributions.add(found.credit);
-  const chunks=captionChunks(narration,aspect==="short"?6:7),audioDuration=await probeDuration(audio);
-  const totalWords=chunks.reduce((sum,chunk)=>sum+chunk.split(/\s+/).length,0)||1,captionFilters=[];
+  const audioDuration=await probeDuration(audio),subtitleText=await fs.readFile(subtitleFile,"utf8").catch(()=>""),timedCues=parseSrtCaptionCues(subtitleText,aspect==="short"?6:7);
+  const chunks=captionChunks(narration,aspect==="short"?6:7),totalWords=chunks.reduce((sum,chunk)=>sum+chunk.split(/\s+/).length,0)||1,captionFilters=[];
   let elapsed=0;
-  for(let ci=0;ci<chunks.length;ci++){
-   const chunk=chunks[ci],count=chunk.split(/\s+/).length,segmentDuration=audioDuration*count/totalWords;
-   const start=elapsed,end=ci===chunks.length-1?audioDuration:elapsed+segmentDuration;elapsed=end;
+  const captionItems=timedCues.length?timedCues:chunks.map(chunk=>{const count=chunk.split(/\s+/).length,start=elapsed,end=elapsed+audioDuration*count/totalWords;elapsed=end;return {text:chunk,start,end};});
+  for(let ci=0;ci<captionItems.length;ci++){
+   const item=captionItems[ci],chunk=cleanCaptionText(item.text),start=Math.max(0,item.start),end=Math.min(audioDuration,item.end);
+   if(!chunk||end<=start)continue;
    const captionFile=stem+"-caption-"+ci+".txt",maxLine=aspect==="short"?22:35;
    let currentLine="",wrapped=[];
    for(const word of chunk.split(/\s+/)){
@@ -225,7 +252,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
    }
    if(currentLine)wrapped.push(currentLine);
    await fs.writeFile(captionFile,wrapped.join("\n"),"utf8");
-   captionFilters.push("drawtext=fontfile="+font+":textfile="+captionFile+":fontcolor=white:fontsize="+(aspect==="short"?"29":"35")+":line_spacing=8:box=1:boxcolor=black@0.62:boxborderw=14:x=(w-text_w)/2:y=h-text_h-"+(aspect==="short"?"145":"70")+":enable='between(t\,"+start.toFixed(3)+"\,"+end.toFixed(3)+")'");
+   captionFilters.push("drawtext=fontfile="+font+":textfile="+captionFile+":expansion=none:fontcolor=white:fontsize="+(aspect==="short"?"29":"35")+":line_spacing=8:box=1:boxcolor=black@0.62:boxborderw=14:x=(w-text_w)/2:y=h-text_h-"+(aspect==="short"?"145":"70")+":fix_bounds=1:enable='between(t\,"+start.toFixed(3)+"\,"+end.toFixed(3)+")'");
   }
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
   const pan=i%2===0?"sin(on/110)*iw*0.018":"0-sin(on/110)*iw*0.018";
