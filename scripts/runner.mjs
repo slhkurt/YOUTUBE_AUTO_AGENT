@@ -163,7 +163,7 @@ async function nasaImage(query,dest){
 }
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
- const topicKey=String(title||"").replace(/\\s+\\|\\s+Bölüm\\s+\\d+\\/\\d+$/i,"").trim().toLocaleLowerCase();
+ const topicKey=String(title||"").replace(/\s+\|\s+Bölüm\s+\d+\/\d+$/i,"").trim().toLocaleLowerCase();
  let topicFallback=topicImageCache.get(topicKey)||null;
  for(let i=0;i<scenes.length;i++){
   const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".png",caption=stem+".txt",video=stem+".mp4";
@@ -174,8 +174,8 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   if(options.allowRemoteImages!==false){
    if(geminiImageGenerationEnabled){console.log("AI görsel üretiliyor:",i+1,"/",scenes.length,"—",String(scene.visual_query||title).slice(0,100));found=await generateAiImage(scene,title,aspect,image);console.log("AI görsel hazır:",i+1,"—",Math.round((await fs.stat(image)).size/1024),"KB");}
    else{
-    const visual=String(scene.visual_query||"").trim(),compact=visual.replace(/[^\\p{L}\\p{N}\\s-]/gu," ").split(/\\s+/).filter(word=>word.length>2).slice(0,5).join(" ");
-    const voyagerAliases=/voyager\\s*1/i.test(visual+" "+title)?["Voyager 1 spacecraft","Voyager spacecraft NASA","Voyager 1 NASA"]:[];
+    const visual=String(scene.visual_query||"").trim(),compact=visual.replace(/[^a-zA-Z0-9\s-]/g," ").split(/\s+/).filter(word=>word.length>2).slice(0,5).join(" ");
+    const voyagerAliases=/voyager\s*1/i.test(visual+" "+title)?["Voyager 1 spacecraft","Voyager spacecraft NASA","Voyager 1 NASA"]:[];
     const queries=[visual,compact,visual.split(/[,.]/)[0],...voyagerAliases,title].filter((value,index,array)=>value&&array.indexOf(value)===index);
     for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found)break;}
     if(!found&&topicFallback){await fs.copyFile(topicFallback.path,image);found={path:image,credit:topicFallback.credit};}
