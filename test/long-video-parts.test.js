@@ -37,6 +37,6 @@ test("splits a seven-minute target when narration would force robotic speed-up",
     minimumScenesPerPart: 5
   });
   assert.equal(parts.length, 2);
-  const wordCounts = parts.map(part => part.reduce((n, item) => n + item.narration.split(/\\s+/).length, 0));
+  const wordCounts = parts.map(part => part.reduce((n, item) => n + item.narration.trim().split(" ").length, 0));
   assert.ok(wordCounts.every(count => count >= 700 && count <= 1100));
 });
