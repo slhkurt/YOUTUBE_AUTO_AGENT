@@ -208,7 +208,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
    for(const query of queries){found=await commonsImage(query,image,usedImages);if(!found)found=await nasaImage(query,image,usedImages);if(found)break;}
    if(!found){console.log("Arşiv fotoğrafı bulunamadı; sahneye özel ücretsiz vektör illüstrasyonu hazırlanıyor:",i+1);found=await createFreeIllustration(scene,title,aspect,i,image);}
   }
-  if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
+  if(!found&&options.allowRemoteImages===false){if(options.proceduralImages)found=await createFreeIllustration(scene,title,aspect,i,image);else await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   else if(!found)throw new Error("Sahne görseli bulunamadı; görselsiz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
   if(found)attributions.add(found.credit);
   const chunks=captionChunks(narration,aspect==="short"?6:7),audioDuration=await probeDuration(audio);
@@ -282,7 +282,7 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
 }
 async function renderSmoke(){
  const scenes=[{narration:"Bu, Android üzerinde çalışan yerel bir video üretim denemesidir. Bu test YouTube hesabına bağlanmaz ve hiçbir video yüklemez.",visual_query:""},{narration:"Seslendirme, altyazı, FFmpeg birleştirme ve gerçek video süresi kontrol ediliyor. Test tamamlandığında dosya cihazın ana dizinine kaydedilecek.",visual_query:""}];
- const result=await render(scenes,"long","tr","Yerel render testi",new Set(),{allowRemoteImages:false,smoke:true});
+ const result=await render(scenes,"long","tr","Yerel render testi",new Set(),{allowRemoteImages:false,smoke:true,proceduralImages:true});
  if(!Number.isFinite(result.duration)||result.duration<2)throw new Error("Render testi geçersiz video süresi döndürdü");
  const destination=path.join(os.homedir(),"yaa-render-smoke.mp4");await fs.copyFile(result.file,destination);
  console.log("RENDER TESTİ BAŞARILI");console.log("Süre (sn):",result.duration.toFixed(1));console.log("Dosya:",destination);console.log("YouTube yüklemesi yapılmadı.");
