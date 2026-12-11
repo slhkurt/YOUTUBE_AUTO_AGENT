@@ -381,8 +381,9 @@ export default async function handler(req,res){
     publishTimes=job.content_type==="long"?[refreshed.long]:refreshed.shorts;
    }
    if(job.content_type==="shorts"){
-    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("id,status,scheduled_publish_at").eq("content_type","long").eq("long_video_id",job.source_long_video_id).in("status",["awaiting_approval","published","scheduled"]).maybeSingle();
+    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("id,status,scheduled_publish_at").eq("content_type","long").eq("long_video_id",job.source_long_video_id).in("status",["published","scheduled"]).maybeSingle();
     if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts için ilişkili uzun video kaydı doğrulanamadı"});
+    if(source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)>=Date.parse(publishTimes[0]))publishTimes=buildTurkeySchedule(today(),new Date(source.scheduled_publish_at)).shorts;
     if(source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)>=Date.parse(publishTimes[0]))return json(res,409,{ok:false,error:"Shorts yayın saati ana videonun yayın saatinden sonra olmalı"});
    }
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"YouTube bağlantısı bulunamadı"});
@@ -395,15 +396,28 @@ export default async function handler(req,res){
     for(const id of ids){
      const video=found.find(x=>x.id===id);
      if(!video||video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı kanala ait değil");
-     if(video.status?.privacyStatus!=="public")throw new Error("Video herkese açık olarak yüklenmedi; yayın durumu doğrulanamadı");
+     if(video.status?.privacyStatus!=="private")throw new Error("Video zamanlanmış yayın için gizli olarak yüklenmedi; yayın durumu doğrulanamadı");
      if(["rejected","failed","deleted"].includes(video.status?.uploadStatus)||["failed","terminated"].includes(video.processingDetails?.processingStatus)||video.status?.rejectionReason)throw new Error("YouTube videoyu işleme sırasında reddetti: "+(video.status?.rejectionReason||video.status?.uploadStatus||video.processingDetails?.processingStatus));
      if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("YouTube video işleme henüz tamamlanmadı; onaya sunulmadı");
     }
+    const scheduledIds=[];
+    try{
+     for(let i=0;i<ids.length;i++){
+      const result=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:publishTimes[i]}}});
+      const actual=Date.parse(result.data.status?.publishAt||"");
+      if(!Number.isFinite(actual)||Math.abs(actual-Date.parse(publishTimes[i]))>60000)throw new Error("YouTube planlanan yayın saatini doğrulamadı: "+ids[i]);
+      scheduledIds.push(ids[i]);
+     }
+    }catch(scheduleError){
+     const rollbackErrors=[];
+     for(const id of scheduledIds){try{await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});}catch(rollbackError){rollbackErrors.push(String(rollbackError.message||rollbackError).slice(0,160));}}
+     throw new Error(String(scheduleError.message||scheduleError)+(rollbackErrors.length?"; geri alma uyarısı: "+rollbackErrors.join("; "):""));
+    }
     const now=new Date().toISOString();
-    const patch={status:"published",long_video_id:job.content_type==="long"?ids[0]:job.long_video_id,short_video_id:job.content_type==="shorts"?ids[0]:job.short_video_id,short_video_ids:job.content_type==="shorts"?ids:(job.short_video_ids||[]),scheduled_publish_at:job.content_type==="long"?publishTimes[0]:job.scheduled_publish_at,short_scheduled_publish_at:job.content_type==="shorts"?publishTimes:(job.short_scheduled_publish_at||[]),approved_at:null,published_at:now,error_message:null,updated_at:now};
+    const patch={status:"scheduled",long_video_id:job.content_type==="long"?ids[0]:job.long_video_id,short_video_id:job.content_type==="shorts"?ids[0]:job.short_video_id,short_video_ids:job.content_type==="shorts"?ids:(job.short_video_ids||[]),scheduled_publish_at:job.content_type==="long"?publishTimes[0]:job.scheduled_publish_at,short_scheduled_publish_at:job.content_type==="shorts"?publishTimes:(job.short_scheduled_publish_at||[]),approved_at:null,published_at:null,error_message:null,updated_at:now};
     const {data:pending,error:saveError}=await db.from("agent_automation_jobs").update(patch).eq("id",job.id).eq("status","publishing").select("id,status,scheduled_publish_at,short_scheduled_publish_at,long_video_id,short_video_ids").single();
     if(saveError)throw saveError;
-    return json(res,200,{ok:true,job:pending,videoIds:ids,visibility:"public",approvalRequired:false,message:"Videolar YouTube üzerinde herkese açık yüklendi ve doğrulandı."});
+    return json(res,200,{ok:true,job:pending,videoIds:ids,visibility:"private_until_scheduled",approvalRequired:false,scheduledAt:publishTimes,timeZone:"Europe/Istanbul",message:"Videolar YouTube'da özel olarak güvenceye alındı ve belirtilen saatlerde otomatik herkese açık yayımlanmak üzere planlandı. Kullanıcı onayı gerekmiyor."});
    }catch(e){
     const message=String(e.message||"Yükleme doğrulaması başarısız");
     await db.from("agent_automation_jobs").update({status:"failed",error_message:message.slice(0,1000),updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","publishing");
