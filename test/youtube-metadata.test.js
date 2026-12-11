@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanMetadataText, sanitizeYoutubeDescription, validateYoutubeMetadata } from "../lib/youtube-metadata.js";
+import { cleanMetadataText, sanitizeYoutubeDescription, validateYoutubeMetadata, fitYoutubeTitle } from "../lib/youtube-metadata.js";
 
 const longDescription = "Türkçe:\nBu videoda kara deliklerin yakınında zamanın neden farklı aktığını açıklıyoruz. Genel görelilik ve olay ufkunu sade örneklerle ele alıyoruz.\n\nBilimsel gözlemlerin ne gösterdiğini ve yaygın yanlış anlamaları inceliyoruz. Sence en şaşırtıcı bulgu hangisi?\n\nEnglish:\nDiscover why time behaves differently near black holes. We explain general relativity and the event horizon in clear terms.\n\nExplore what scientific observations reveal and which common myths are misleading. Which finding surprised you most?\n\n#karadelikler #uzaybilimi #genelgorelilik #blackholes #space #relativity";
 const validLong = {
@@ -46,4 +46,19 @@ test("accepts bilingual Shorts metadata", () => {
     tags: ["kara delik", "uzay", "zaman", "olay ufku", "black hole", "space", "time", "event horizon"]
   }, { language: "tr", short: true });
   assert.deepEqual(issues, []);
+});
+
+
+test("fits long bilingual titles without dropping either language", () => {
+  const title = fitYoutubeTitle("Kara Deliklerin İçinde Zaman Neden Farklı Akıyor ve Bilim İnsanları Bunu Nasıl Açıklıyor | Why Time Behaves Differently Inside Black Holes and How Scientists Explain It", 100);
+  assert.ok(title.length <= 100);
+  assert.match(title, / \\| /);
+  const [turkish, english] = title.split(" | ");
+  assert.ok(turkish.length >= 18);
+  assert.ok(english.length >= 18);
+});
+
+test("keeps already compliant bilingual titles unchanged", () => {
+  const title = "Kara Deliklerde Zaman | Time Near Black Holes";
+  assert.equal(fitYoutubeTitle(title, 100), title);
 });
