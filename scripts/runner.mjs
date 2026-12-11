@@ -70,6 +70,50 @@ async function commonsImage(query,dest){
   return null;
  }catch{return null;}
 }
+const nasaImageCache=new Map();
+async function nasaImage(query,dest){
+ const key=String(query||"").trim().toLowerCase();
+ if(!key)return null;
+ let candidate=nasaImageCache.get(key);
+ if(candidate===undefined){
+  candidate=null;
+  try{
+   const search=new URL("https://images-api.nasa.gov/search");
+   search.searchParams.set("q",query);search.searchParams.set("media_type","image");search.searchParams.set("page_size","8");
+   const response=await fetch(search,{signal:AbortSignal.timeout(12000)});
+   if(response.ok){
+    const payload=await response.json();
+    for(const item of payload.collection?.items||[]){
+     const meta=item.data?.[0]||{},center=String(meta.center||"");
+     if(!/^(NASA|JPL|JSC|KSC|GSFC|MSFC|ARC|GRC|LaRC|AFRC|SSC|HQ)$/i.test(center))continue;
+     const description=String(meta.description||"")+" "+String(meta.title||"");
+     if(/©|copyright|all rights reserved|used with permission|not for publication|third.party/i.test(description))continue;
+     if(!item.href)continue;
+     const assetsResponse=await fetch(item.href,{signal:AbortSignal.timeout(12000)});
+     if(!assetsResponse.ok)continue;
+     const assets=await assetsResponse.json();
+     const urls=Array.isArray(assets)?assets:[];
+     const imageUrls=urls.filter(url=>typeof url==="string"&&/^https:\/\//i.test(url)&&/\.(?:jpe?g|png)$/i.test(new URL(url).pathname)&&!/(?:thumb|small|medium|large)/i.test(new URL(url).pathname));
+     const chosen=imageUrls[0]||urls.find(url=>typeof url==="string"&&/\.(?:jpe?g|png)(?:\?|$)/i.test(url));
+     if(!chosen)continue;
+     const id=String(meta.nasa_id||"").replace(/[^A-Za-z0-9_-]/g,"");
+     candidate={url:chosen,credit:"NASA Image and Video Library — "+cleanMetadataText(meta.photographer||meta.secondary_creator||center)+" — public domain unless otherwise noted — https://images.nasa.gov/details/"+id};
+     break;
+    }
+   }
+  }catch{}
+  nasaImageCache.set(key,candidate);
+ }
+ if(!candidate)return null;
+ try{
+  const response=await fetch(candidate.url,{signal:AbortSignal.timeout(20000)});
+  if(!response.ok)return null;
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<2048||bytes.length>20*1024*1024)return null;
+  await fs.writeFile(dest,bytes);
+  return {path:dest,credit:candidate.credit};
+ }catch{return null;}
+}
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
  for(let i=0;i<scenes.length;i++){
@@ -79,8 +123,9 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio]);
   let found=null;
   if(options.allowRemoteImages!==false){
-   const queries=[scene.visual_query,title].filter(Boolean);
-   for(const query of queries){found=await commonsImage(query,image);if(found)break;}
+   const visual=String(scene.visual_query||"").trim();
+   const queries=[visual,visual.split(/[,.]/)[0],title].filter((value,index,array)=>value&&array.indexOf(value)===index);
+   for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found){console.log("Görsel kaynağı bulundu:",query.slice(0,100),found.credit.startsWith("NASA")?"NASA":"Wikimedia Commons");break;}}
   }
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   else if(!found)throw new Error("Sahne için lisanslı görsel bulunamadı; görüntüsüz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
