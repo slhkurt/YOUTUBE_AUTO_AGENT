@@ -228,7 +228,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
    captionFilters.push("drawtext=fontfile="+font+":textfile="+captionFile+":fontcolor=white:fontsize="+(aspect==="short"?"29":"35")+":line_spacing=8:box=1:boxcolor=black@0.62:boxborderw=14:x=(w-text_w)/2:y=h-text_h-"+(aspect==="short"?"145":"70")+":enable='between(t\,"+start.toFixed(3)+"\,"+end.toFixed(3)+")'");
   }
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
-  const pan=i%2===0?"sin(on/110)*iw*0.018":"-sin(on/110)*iw*0.018";
+  const pan=i%2===0?"sin(on/110)*iw*0.018":"0-sin(on/110)*iw*0.018";
   const motion="zoompan=z='min(zoom+0.00012,1.08)':x='iw/2-(iw/zoom/2)+"+pan+"':y='ih/2-(ih/zoom/2)+cos(on/130)*ih*0.012':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";
   const vf=scale+","+motion+","+captionFilters.join(",");
   await run("ffmpeg",["-y","-loop","1","-i",image,"-i",audio,"-vf",vf,"-c:v","libx264","-tune","stillimage","-c:a","aac","-b:a","128k","-shortest","-pix_fmt","yuv420p","-r","30",video]);
