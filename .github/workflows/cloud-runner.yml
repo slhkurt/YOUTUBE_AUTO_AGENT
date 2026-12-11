@@ -62,9 +62,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg espeak fonts-dejavu-core
+          sudo apt-get install -y ffmpeg python3-pip fonts-dejavu-core
+          python3 -m pip install --break-system-packages edge-tts
           ffmpeg -version | head -n 1
-          espeak --version
+          python3 -m edge_tts --version
           test -f "$FONT_PATH"
       - name: Install application dependencies
         if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
