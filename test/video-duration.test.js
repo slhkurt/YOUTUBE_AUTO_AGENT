@@ -9,6 +9,11 @@ test("long videos accept the inclusive 5-9 minute range", () => {
   assert.doesNotThrow(() => assertVideoDuration(540, 420, "Uzun video"));
 });
 
+test("each long-video part uses the same inclusive 5-9 minute range", () => {
+  assert.doesNotThrow(() => assertVideoDuration(539.8, 420, "Uzun video Bölüm 1"));
+  assert.throws(() => assertVideoDuration(540.1, 420, "Uzun video Bölüm 2"), /5-9 dakika/);
+});
+
 test("long videos outside 5-9 minutes are rejected", () => {
   assert.throws(() => assertVideoDuration(299.9, 420, "Uzun video"), /5-9 dakika/);
   assert.throws(() => assertVideoDuration(540.1, 420, "Uzun video"), /5-9 dakika/);
