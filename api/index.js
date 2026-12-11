@@ -315,7 +315,7 @@ export default async function handler(req,res){
     let channelAnalytics=[];try{channelAnalytics=await getChannelAnalytics(connection);}catch(e){channelAnalytics=[{note:"Kanal analitiği bu üretimde alınamadı",reason:String(e.message||e).slice(0,120)}];}
     script=await generateScript(topic,language,contentSettings,trends,channelAnalytics,true);
    }else{
-    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").eq("language",language).not("long_video_id","is",null).in("status",["awaiting_approval","scheduled","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
+    const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").eq("language",language).not("long_video_id","is",null).in("status",["scheduled","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
     if(sourceError)throw sourceError;
     if(!source){
      console.warn("Önceki uzun video bulunamadı; günlük içerik döngüsü kilitlenmesin diye bugün uzun video üretimine geçiliyor.");
@@ -386,6 +386,7 @@ export default async function handler(req,res){
    if(job.content_type==="shorts"){
     const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("id,status,scheduled_publish_at").eq("content_type","long").eq("long_video_id",job.source_long_video_id).in("status",["published","scheduled"]).maybeSingle();
     if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts için ilişkili uzun video kaydı doğrulanamadı"});
+    if(source.status==="scheduled"&&!Number.isFinite(Date.parse(source.scheduled_publish_at)))return json(res,409,{ok:false,error:"İlişkili uzun videonun yayın zamanı doğrulanamadı"});
     if(source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)+minimumLeadMs>=Date.parse(publishTimes[0])){
      const notBefore=new Date(Math.max(Date.now()+minimumLeadMs,Date.parse(source.scheduled_publish_at)+minimumLeadMs));
      publishTimes=buildTurkeySchedule(today(),notBefore).shorts;
