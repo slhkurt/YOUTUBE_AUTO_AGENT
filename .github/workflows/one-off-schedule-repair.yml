@@ -21,7 +21,7 @@ jobs:
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
     steps:
-      - name: Cancel tomorrow's unpublished duplicate
+      - name: Check and cancel today's unpublished duplicate
         run: |
           node --input-type=module <<'NODE'
           const response = await fetch(process.env.APP_BASE_URL + "/api/automation/cancel-scheduled", {
@@ -34,9 +34,9 @@ jobs:
             body: JSON.stringify({ jobId: "4c4351be-54d6-4d83-aecf-1f9469fba6b4" })
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 1 || data.cancelledVideoIds[0] !== "aTj0jdRhVIQ" || data.privacyStatus !== "private") {
-            console.error("Yarına kalan özel video iptal edilemedi:", response.status, data.error || JSON.stringify(data));
+          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 1 || data.cancelledVideoIds[0] !== "qJDsZFkYaY4" || data.privacyStatus !== "private") {
+            console.error("Bugün için planlı özel video iptal edilemedi:", response.status, data.error || JSON.stringify(data));
             process.exit(1);
           }
-          console.log("Yarına kalan mükerrer özel video iptal edildi ve gizli olduğu doğrulandı:", data.cancelledVideoIds[0]);
+          console.log("Bugün için mükerrer özel video iptal edildi ve gizli olduğu doğrulandı:", data.cancelledVideoIds[0]);
           NODE
