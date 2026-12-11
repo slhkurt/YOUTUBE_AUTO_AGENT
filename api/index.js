@@ -271,6 +271,25 @@ export default async function handler(req,res){
    if(updateError)throw updateError;
    return json(res,200,{ok:true,done:completed.done,spokenWords:completed.spokenWords,minimumWords:completed.minimumWords,sceneCount:completed.sceneCount,script:completed.script});
   }
+  if(path==="automation/cancel-scheduled"&&req.method==="POST"){
+   if(!requireAutomation(req,res))return;
+   const b=await getBody(req);if(!b.jobId)return json(res,400,{ok:false,error:"jobId gerekli"});
+   const db=supabase(),{data:job,error:jobError}=await db.from("agent_automation_jobs").select("*").eq("id",b.jobId).single();if(jobError)throw jobError;
+   if(job.status!=="scheduled"||job.content_type!=="long")return json(res,409,{ok:false,error:"Yalnızca planlı uzun video iptal edilebilir"});
+   const ids=job.long_video_ids?.length?job.long_video_ids:(job.long_video_id?[job.long_video_id]:[]);if(!ids.length)return json(res,409,{ok:false,error:"İptal edilecek video kimliği bulunamadı"});
+   const connection=await getConnection(db);if(!connection)throw new Error("YouTube bağlantısı bulunamadı");
+   const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
+   const check=await yt.videos.list({part:["snippet","status"],id:ids}),found=check.data.items||[];
+   if(found.length!==ids.length)throw new Error("Planlı videolar YouTube üzerinde doğrulanamadı; iptal kaydı değiştirilmedi");
+   for(const id of ids){const video=found.find(x=>x.id===id);if(!video||video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı kanala ait değil; iptal durduruldu");if(video.status?.privacyStatus==="public")throw new Error("Video zaten herkese açık; otomatik iptal güvenli değil");}
+   for(const id of ids){await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"private",publishAt:null}}});}
+   const verify=await yt.videos.list({part:["snippet","status"],id:ids}),verified=verify.data.items||[];
+   if(verified.length!==ids.length||verified.some(v=>v.status?.privacyStatus!=="private"||v.status?.publishAt))throw new Error("YouTube planlı yayın iptali doğrulanamadı; kayıt güvenlik nedeniyle korunuyor");
+   const reason="Kalite kontrolü nedeniyle otomatik yayın durduruldu. Önceki özel video kimliği: "+ids.join(",");
+   const {data:updated,error:updateError}=await db.from("agent_automation_jobs").update({status:"failed",long_video_id:null,long_video_ids:[],long_scheduled_publish_at:[],scheduled_publish_at:null,published_at:null,rejection_reason:reason,error_message:"Seslendirme ve sahne görselleri kalite kontrolünden geçmedi. Yeniden üretim bekleniyor.",updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","scheduled").select("id,status,error_message,rejection_reason").single();
+   if(updateError)throw updateError;
+   return json(res,200,{ok:true,job:updated,cancelledVideoIds:ids,privacyStatus:"private"});
+  }
   if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"public"});}
   if(path==="automation/prepare"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
