@@ -69,7 +69,7 @@ async function generateAiImage(scene,title,aspect,dest){
   "No text, letters, subtitles, captions, logos, watermarks, borders, collages, split panels or UI."
  ].join("\n");
  const endpoint="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(geminiImageModel)+":generateContent?key="+encodeURIComponent(geminiApiKey);
- const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseModalities:["IMAGE"],imageConfig:{aspectRatio:aspect==="short"?"9:16":"16:9"}}}),signal:AbortSignal.timeout(65000)});
+ const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:aspect==="short"?"9:16":"16:9"}}}),signal:AbortSignal.timeout(65000)});
  const payload=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error("Gemini görsel üretimi başarısız (HTTP "+response.status+"): "+String(payload.error?.message||"Bilinmeyen API hatası").slice(0,260));
  const part=(payload.candidates?.[0]?.content?.parts||[]).find(item=>item.inlineData?.data);
@@ -168,7 +168,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   const voice=language==="tr"?"tr-TR-AhmetNeural":"en-US-GuyNeural";
   await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio]);
   let found=null;
-  if(options.allowRemoteImages!==false)found=await generateAiImage(scene,title,aspect,image);
+  if(options.allowRemoteImages!==false){console.log("AI görsel üretiliyor:",i+1,"/",scenes.length,"—",String(scene.visual_query||title).slice(0,100));found=await generateAiImage(scene,title,aspect,image);console.log("AI görsel hazır:",i+1,"—",Math.round((await fs.stat(image)).size/1024),"KB");}
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   else if(!found)throw new Error("Sahne için yapay zekâ görseli oluşturulamadı; görselsiz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
   if(found)attributions.add(found.credit);
