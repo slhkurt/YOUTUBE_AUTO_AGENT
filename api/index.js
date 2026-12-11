@@ -403,9 +403,9 @@ export default async function handler(req,res){
     }
     for(let i=0;i<ids.length;i++){
      const result=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:publishTimes[i]}}});
+     scheduledIds.push(ids[i]);
      const actual=Date.parse(result.data.status?.publishAt||"");
      if(!Number.isFinite(actual)||Math.abs(actual-Date.parse(publishTimes[i]))>60000)throw new Error("YouTube planlanan yayın saatini doğrulamadı: "+ids[i]);
-     scheduledIds.push(ids[i]);
     }
     const now=new Date().toISOString();
     const patch={status:"scheduled",long_video_id:job.content_type==="long"?ids[0]:job.long_video_id,short_video_id:job.content_type==="shorts"?ids[0]:job.short_video_id,short_video_ids:job.content_type==="shorts"?ids:(job.short_video_ids||[]),scheduled_publish_at:job.content_type==="long"?publishTimes[0]:job.scheduled_publish_at,short_scheduled_publish_at:job.content_type==="shorts"?publishTimes:(job.short_scheduled_publish_at||[]),approved_at:null,published_at:null,error_message:null,updated_at:now};
