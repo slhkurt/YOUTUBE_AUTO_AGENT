@@ -158,9 +158,9 @@ When narration language is Turkish, proofread every spoken narration scene for s
  throw new Error(lastMetadataIssues.length?"SEO metadata kalite kontrolü başarısız: "+lastMetadataIssues.join("; "):lastJsonError?"Gemini JSON çıktısı çözümlenemedi: "+lastJsonError:"Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
 function countSpokenWords(script){return countWords((script.scenes||[]).map(scene=>scene.narration||"").join(" "));}
-async function completeLongScript(script,topic,language,settings){
+async function completeLongScript(script,topic,language,settings,maxAttempts=4){
  const minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140);
- for(let attempt=0;attempt<4;attempt++){
+ for(let attempt=0;attempt<maxAttempts;attempt++){
   const spokenWords=countSpokenWords(script),sceneCount=(script.scenes||[]).length;
   if(spokenWords>=minimumWords&&sceneCount>=20)break;
   const deficit=Math.max(0,minimumWords-spokenWords)+100;
@@ -168,26 +168,27 @@ async function completeLongScript(script,topic,language,settings){
   const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
   const existing=(script.scenes||[]).map((x,i)=>String(i+1)+". "+(x.narration||"")).join("\n").slice(-6500);
   const prompt="Return ONLY valid JSON. Continue this existing YouTube documentary in "+(language==="tr"?"Turkish":"English")+". Topic: "+topic+". Existing spoken words: "+spokenWords+". Total required: at least "+minimumWords+". The current deficit is approximately "+deficit+" spoken words. Write exactly "+requestedScenes+" NEW continuation scenes, each with about 45-65 spoken words, aiming to add at least "+deficit+" words. Do not repeat or summarize existing material. Continue naturally, add substantive explanations and examples, and conclude the story. Every scene needs a distinct visual_query. Return a JSON object with a scenes array; every item must contain narration and visual_query string fields. Existing ending: "+existing;
-  let data=null,lastError="";
+  let extra=null,lastError="",lastJsonError="";
   for(const model of modelList){
    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.55,maxOutputTokens:8192}})});
    const candidate=await r.json().catch(()=>({}));
-   if(r.ok){data=candidate;break;}
+   if(r.ok){
+    const raw=candidate.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
+    try{extra=parseGeminiJson(raw);break;}catch(error){lastJsonError=String(error.message||"JSON çözümlenemedi");continue;}
+   }
    lastError=String(candidate.error?.message||"HTTP "+r.status);
    const retryable=[429,404,503].includes(r.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);
    if(!retryable)throw new Error(lastError);
   }
-  if(!data)throw new Error("Gemini yedek modelleri de geçici olarak yanıt vermedi. Son hata: "+lastError);
-  const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
-  let extra;try{extra=JSON.parse(raw.replace(/^```json\s*/,"").replace(/```$/,""));}catch{throw new Error("Senaryo genişletme yanıtı geçerli JSON değil");}
+  if(!extra)throw new Error(lastJsonError?"Senaryo genişletme JSON yanıtı çözümlenemedi: "+lastJsonError:"Gemini yedek modelleri de geçici olarak yanıt vermedi. Son hata: "+lastError);
   if(!Array.isArray(extra.scenes)||!extra.scenes.length)throw new Error("Senaryo genişletme yeni sahne üretmedi");
   script.scenes=[...(script.scenes||[]),...extra.scenes.filter(x=>x&&typeof x.narration==="string"&&x.narration.trim())];
  }
  script.long_script=(script.scenes||[]).map(x=>x.narration||"").join("\n\n");
- const spokenWords=countSpokenWords(script),sceneCount=(script.scenes||[]).length;
- if(spokenWords<minimumWords||sceneCount<20)throw new Error("Senaryo uzunluğu doğrulanamadı: "+spokenWords+" kelime, "+sceneCount+" sahne; gereken en az "+minimumWords+" kelime ve 20 sahne. Video yüklenmedi.");
- return {script,spokenWords,sceneCount,minimumWords};
+ const spokenWords=countSpokenWords(script),sceneCount=(script.scenes||[]).length,done=spokenWords>=minimumWords&&sceneCount>=20;
+ if(!done&&maxAttempts>=4)throw new Error("Senaryo uzunluğu doğrulanamadı: "+spokenWords+" kelime, "+sceneCount+" sahne; gereken en az "+minimumWords+" kelime ve 20 sahne. Video yüklenmedi.");
+ return {script,spokenWords,sceneCount,minimumWords,done};
 }
 async function generateShorts(topic,language,settings,longScript,longVideoId){
  const seconds=Number(settings.shorts_seconds||45),minimumShortWords=Math.ceil(seconds*2.5),relatedUrl="https://www.youtube.com/watch?v="+longVideoId;
@@ -249,11 +250,22 @@ export default async function handler(req,res){
    if(se)throw se;
    const language=["tr","en"].includes(b.language)?b.language:(settings.language_mode==="en"?"en":"tr");
    const topic=String(b.topic||"Yapay zekâ, bilim ve gizem dünyasından şaşırtıcı bir hikâye").slice(0,300);
-   let script=await generateScript(topic,language,settings,[],[]);
-   const completed=await completeLongScript(script,topic,language,settings);script=completed.script;
-   const {spokenWords,minimumWords,sceneCount}=completed;
-   const valid=sceneCount>=20&&spokenWords>=minimumWords;
+   const script=await generateScript(topic,language,settings,[],[]);
+   const spokenWords=countSpokenWords(script),minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140),sceneCount=(script.scenes||[]).length;
+   const valid=sceneCount>=20&&spokenWords>=500;
    return json(res,200,{ok:true,testOnly:true,uploadAttempted:false,jobCreated:false,valid,topic:script.topic||topic,language,sceneCount,spokenWords,minimumWords,script});
+  }
+  if(path==="automation/complete-script"&&req.method==="POST"){
+   if(!requireAutomation(req,res))return;
+   const b=await getBody(req);if(!b.jobId)return json(res,400,{ok:false,error:"jobId gerekli"});
+   const db=supabase(),{data:job,error:je}=await db.from("agent_automation_jobs").select("id,language,topic,content_type,status,script_json").eq("id",b.jobId).single();
+   if(je)throw je;
+   if(job.status!=="rendering"||job.content_type!=="long")return json(res,409,{ok:false,error:"Yalnızca üretimdeki uzun video senaryosu tamamlanabilir"});
+   const {data:settings,error:se}=await db.from("agent_automation_settings").select("*").eq("id",true).single();if(se)throw se;
+   const completed=await completeLongScript(job.script_json,job.topic,job.language,settings,1);
+   const {error:updateError}=await db.from("agent_automation_jobs").update({script_json:completed.script,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","rendering");
+   if(updateError)throw updateError;
+   return json(res,200,{ok:true,done:completed.done,spokenWords:completed.spokenWords,minimumWords:completed.minimumWords,sceneCount:completed.sceneCount,script:completed.script});
   }
   if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"public"});}
   if(path==="automation/prepare"&&req.method==="POST"){
@@ -298,7 +310,6 @@ export default async function handler(req,res){
     const {data:recentTopics}=await db.from("agent_automation_jobs").select("topic").eq("language",language).gte("job_date",new Date(Date.now()-30*86400000).toISOString().slice(0,10)).limit(30);const recentSet=new Set((recentTopics||[]).map(x=>String(x.topic||"").trim().toLocaleLowerCase(language==="tr"?"tr":"en")));const freshTrend=trends.find(x=>x.title&&!recentSet.has(String(x.title).trim().toLocaleLowerCase(language==="tr"?"tr":"en")));const evergreenTopics={"Bilim ve uzay":language==="en"?"How black holes reshape our understanding of time":"Kara delikler zaman anlayışımızı nasıl değiştiriyor?","Science and space":"How black holes reshape our understanding of time","Yapay zekâ ve teknoloji":language==="en"?"How artificial intelligence learns and where it fails":"Yapay zekâ nasıl öğreniyor ve nerede yanılıyor?","Tarih ve gizem":language==="en"?"How lost ancient cities are rediscovered":"Kayıp antik şehirler nasıl yeniden keşfediliyor?","Psikoloji ve şaşırtıcı bilgiler":language==="en"?"Why human memory changes every time we recall it":"İnsan hafızası her hatırlayışta neden değişiyor?"};topic=freshTrend?.title||evergreenTopics[pillar]||(language==="en"?"A clear explainer about "+pillar:pillar+" hakkında kaynaklara dayalı açıklayıcı bir dosya");
     let channelAnalytics=[];try{channelAnalytics=await getChannelAnalytics(connection);}catch(e){channelAnalytics=[{note:"Kanal analitiği bu üretimde alınamadı",reason:String(e.message||e).slice(0,120)}];}
     script=await generateScript(topic,language,contentSettings,trends,channelAnalytics);
-    const completed=await completeLongScript(script,topic,language,settings);script=completed.script;
    }else{
     const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").eq("language",language).not("long_video_id","is",null).in("status",["awaiting_approval","scheduled","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
     if(sourceError)throw sourceError;
@@ -312,7 +323,6 @@ export default async function handler(req,res){
      topic=freshTrend?.title||evergreenTopics[pillar]||(language==="en"?"A clear explainer about "+pillar:pillar+" hakkında kaynaklara dayalı açıklayıcı bir dosya");
      let channelAnalytics=[];try{channelAnalytics=await getChannelAnalytics(connection);}catch(e){channelAnalytics=[{note:"Kanal analitiği bu üretimde alınamadı",reason:String(e.message||e).slice(0,120)}];}
      script=await generateScript(topic,language,contentSettings,trends,channelAnalytics);
-     const completed=await completeLongScript(script,topic,language,settings);script=completed.script;
     }else{
      sourceLongVideoId=source.long_video_id;topic=source.topic;
      script=await generateShorts(topic,language,settings,source.script_json,sourceLongVideoId);
