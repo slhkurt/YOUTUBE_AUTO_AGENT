@@ -147,6 +147,50 @@ async function addBackgroundMusic(input,duration,title,aspect){
  await run("ffmpeg",["-y","-i",input,"-i",music,"-filter_complex","[1:a]aresample=44100[m];[m][0:a]sidechaincompress=threshold=0.012:ratio=6:attack=25:release=650:makeup=1[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[a]","-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",mixed]);
  return mixed;
 }
+async function createFreeIllustration(scene,title,aspect,index,dest){
+ const width=aspect==="short"?360:640,height=aspect==="short"?640:360;
+ const subject=String(scene.visual_query||"")+" "+String(scene.narration||"")+" "+String(title||"");
+ const kind=/space|planet|voyager|universe|star|moon|mars|uzay|gezegen|evren|yıldız|ay|mars/i.test(subject)?"space":/computer|robot|chip|software|technology|ai\b|circuit|teknoloji|bilgisayar|yapay zekâ|yapay zeka/i.test(subject)?"tech":/history|ancient|empire|war|historical|tarih|antik|imparatorluk|savaş/i.test(subject)?"history":/science|molecule|atom|biology|physics|laboratory|bilim|molekül|atom|fizik|laboratuvar/i.test(subject)?"science":"documentary";
+ const palettes={space:[[5,10,28],[12,32,67],[56,25,82],[105,65,130]],tech:[[4,17,26],[5,44,58],[10,86,98],[45,170,170]],history:[[28,18,14],[75,48,30],[124,88,50],[202,159,95]],science:[[5,19,30],[12,54,73],[20,105,111],[93,184,164]],documentary:[[13,18,35],[38,37,75],[83,52,98],[171,103,90]]};
+ const colors=palettes[kind],pixels=Buffer.alloc(width*height*3);
+ let seed=2166136261;for(const ch of subject+"|"+index)seed=Math.imul(seed^ch.charCodeAt(0),16777619);
+ const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const t=y/(height-1),v=0.88+0.12*Math.sin(x/width*Math.PI),offset=(y*width+x)*3;
+  for(let c=0;c<3;c++)pixels[offset+c]=Math.max(0,Math.min(255,Math.round((colors[0][c]*(1-t)+colors[1][c]*t)*v)));
+ }
+ const set=(x,y,color)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=width||y>=height)return;const p=(y*width+x)*3;for(let c=0;c<3;c++)pixels[p+c]=color[c];};
+ const line=(x0,y0,x1,y1,color,thick=1)=>{let dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;for(;;){for(let ox=-thick;ox<=thick;ox++)for(let oy=-thick;oy<=thick;oy++)if(ox*ox+oy*oy<=thick*thick+1)set(x0+ox,y0+oy,color);if(x0===x1&&y0===y1)break;const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}};
+ const circle=(cx,cy,r,color,fill=false)=>{const r0=Math.max(1,Math.floor(r));for(let y=-r0;y<=r0;y++)for(let x=-r0;x<=r0;x++){const d=x*x+y*y;if(fill?d<=r0*r0:Math.abs(d-r0*r0)<r0*2)set(cx+x,cy+y,color);}};
+ const ellipse=(cx,cy,rx,ry,color)=>{for(let t=0;t<Math.PI*2;t+=0.008)set(cx+Math.cos(t)*rx,cy+Math.sin(t)*ry,color);};
+ for(let n=0;n<(kind==="space"?100:55);n++){const x=random()*width,y=random()*height;set(x,y,n%8===0?[115,196,220]:[150,171,190]);}
+ if(kind==="space"){
+  const cx=width*0.63,cy=height*0.52,r=Math.min(width,height)*0.24;
+  for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){const d=Math.sqrt(x*x+y*y);if(d<r){const shade=1-d/r,light=Math.max(0,1-(Math.sqrt((x+r*.4)**2+(y+r*.4)**2)/(r*1.8)));set(cx+x,cy+y,[Math.round(22+52*shade+55*light),Math.round(65+70*shade+60*light),Math.round(118+72*shade+65*light)]);}}
+  ellipse(cx,cy,r*1.55,r*0.43,[118,164,205]);ellipse(cx,cy,r*1.43,r*0.36,[65,117,167]);circle(cx-r*.25,cy-r*.3,r*.06,[195,215,230],true);
+ }else if(kind==="tech"){
+  for(let x=20;x<width;x+=28)line(x,0,x,height,[19,73,82]);for(let y=18;y<height;y+=28)line(0,y,width,y,[19,73,82]);
+  for(let n=0;n<18;n++){let x=random()*width,y=random()*height,mid=x+(random()-.5)*80,ey=Math.max(8,Math.min(height-8,y+(random()-.5)*100));line(x,y,mid,y,[30,145,153],1);line(mid,y,mid,ey,[30,145,153],1);line(mid,ey,Math.min(width-4,mid+35),ey,[30,145,153],1);circle(mid,ey,4,[94,218,207],true);}
+  circle(width*.5,height*.5,Math.min(width,height)*.17,[65,195,191]);circle(width*.5,height*.5,Math.min(width,height)*.1,[65,195,191]);
+ }else if(kind==="history"){
+  for(let n=0;n<13;n++){const cx=width*(.2+random()*.65),cy=height*(.2+random()*.6),rx=30+random()*140,ry=15+random()*70;ellipse(cx,cy,rx,ry,[120,89,58]);}
+  line(width*.12,height*.72,width*.88,height*.72,[220,177,103],2);
+  for(let n=0;n<6;n++){const x=width*(.15+n*.14);line(x,height*.68,x,height*.76,[228,188,121],2);circle(x,height*.72,4,[238,205,146],true);}
+ }else if(kind==="science"){
+  const nodes=[];for(let n=0;n<9;n++)nodes.push([width*(.2+random()*.6),height*(.2+random()*.6)]);
+  for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++)if(random()>.52)line(nodes[i][0],nodes[i][1],nodes[j][0],nodes[j][1],[48,143,153],1);
+  for(const [x,y] of nodes){circle(x,y,13,[93,207,187],true);circle(x,y,18,[36,116,140]);}
+  ellipse(width*.5,height*.5,width*.31,height*.18,[67,155,167]);
+ }else{
+  for(let n=0;n<8;n++){const x=width*(.15+random()*.7),y=height*(.15+random()*.7),r=18+random()*65;circle(x,y,r,[119,102,164]);}
+  for(let n=0;n<8;n++)line(random()*width,random()*height,random()*width,random()*height,[91,94,151],1);
+ }
+ const ppm=dest+".ppm";
+ await fs.writeFile(ppm,Buffer.concat([Buffer.from("P6\n"+width+" "+height+"\n255\n"),pixels]));
+ await run("ffmpeg",["-y","-i",ppm,dest]);
+ await fs.rm(ppm,{force:true});
+ return {path:dest,credit:"Original zero-cost procedural illustration created for this scene; not an archival photograph."};
+}
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[],usedImages=new Set();
  for(let i=0;i<scenes.length;i++){
@@ -162,7 +206,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
    const voyagerAliases=/voyager\s*1/i.test(visual+" "+title+" "+narration)?["Voyager 1 spacecraft NASA","Voyager spacecraft NASA","Voyager mission spacecraft"]:[];
    const queries=[visual,compact,visual.split(/[,.]/)[0],narrationTerms,...voyagerAliases,title].filter((value,index,array)=>value&&array.indexOf(value)===index);
    for(const query of queries){found=await commonsImage(query,image,usedImages);if(!found)found=await nasaImage(query,image,usedImages);if(found)break;}
-   if(!found)throw new Error("Bu sahne için farklı ve uygun ücretsiz görsel bulunamadı; tekrar eden tek görselle video oluşturulmadı: "+String(scene.visual_query||title).slice(0,120));
+   if(!found){console.log("Arşiv fotoğrafı bulunamadı; sahneye özel ücretsiz vektör illüstrasyonu hazırlanıyor:",i+1);found=await createFreeIllustration(scene,title,aspect,i,image);}
   }
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   else if(!found)throw new Error("Sahne görseli bulunamadı; görselsiz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
