@@ -22,6 +22,12 @@ test("accepts bilingual long-video metadata with six relevant hashtags", () => {
   assert.deepEqual(validateYoutubeMetadata(validLong, { language: "tr" }), []);
 });
 
+
+test("accepts complete bilingual long descriptions when Gemini omits paragraph newlines", () => {
+  const flattened = longDescription.replace(/\\n+/g, " ");
+  assert.deepEqual(validateYoutubeMetadata({ ...validLong, description: flattened }, { language: "tr" }), []);
+});
+
 test("rejects metadata missing the English section and bilingual hashtags", () => {
   const issues = validateYoutubeMetadata({
     ...validLong,
