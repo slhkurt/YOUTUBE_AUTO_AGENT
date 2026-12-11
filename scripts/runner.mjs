@@ -147,7 +147,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   if(options.allowRemoteImages!==false){
    const visual=String(scene.visual_query||"").trim();
    const compact=visual.replace(/[^\p{L}\p{N}\s-]/gu," ").split(/\s+/).filter(word=>word.length>2).slice(0,5).join(" ");
-   const voyagerAliases=/voyager\\s*1/i.test(visual+" "+title)?["Voyager 1 spacecraft","Voyager spacecraft NASA","Voyager 1 NASA"]:[];
+   const voyagerAliases=/voyager\s*1/i.test(visual+" "+title)?["Voyager 1 spacecraft","Voyager spacecraft NASA","Voyager 1 NASA"]:[];
    const queries=[visual,compact,visual.split(/[,.]/)[0],...voyagerAliases,title].filter((value,index,array)=>value&&array.indexOf(value)===index);
    for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found){console.log("Görsel kaynağı bulundu:",query.slice(0,100),found.credit.startsWith("NASA")?"NASA":"Wikimedia Commons");break;}}
   }
