@@ -40,9 +40,9 @@ Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` 
 - Video performansına göre konu kümeleri çeşitlendirilir; yakın tarihli aynı başlıkların tekrarı önlenir.
 
 ## Güvenlik ve otomatik yayınlama
-- Otomasyon etkin ve YouTube bağlantısı geçerliyse bulut çalışanı videoları herkese açık (public) olarak yükler.
+- Otomasyon etkin ve YouTube bağlantısı geçerliyse bulut çalışanı videoları önce private yükler, YouTube tarafında processing doğrulamasını yapar ve `publishAt` ile otomatik public yayın saatini planlar.
 - Kullanıcı onayı veya manuel yayın planlama adımı beklenmez.
-- Yükleme sonrası YouTube işleme durumu doğrulanır; hata oluşursa iş başarısız olarak kaydedilir ve otomatik yinelenen yükleme yapılmaz.
+- Yükleme sonrası YouTube işleme ve planlanan yayın saati doğrulanır; kısmi planlama hatasında daha önce planlanan videolar liste dışına alınarak otomatik yayın engellenir. Hata oluşursa iş başarısız kaydedilir ve otomatik yinelenen yükleme yapılmaz.
 - Otomasyon başlangıçta kapalı tutulur; kullanıcı panelden etkinleştirmelidir.
 - Anahtarlar GitHub Actions Secrets ve Vercel Environment Variables içinde tutulmalıdır.
 - İşçi başarısız üretimde yinelenen yüklemeyi otomatik olarak tekrar denemez.
