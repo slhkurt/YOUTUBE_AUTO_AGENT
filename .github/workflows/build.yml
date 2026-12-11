@@ -7,11 +7,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: youtube-auto-agent-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: youtube-auto-agent-build-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
