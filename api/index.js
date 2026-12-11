@@ -1,7 +1,7 @@
 import { countWords, normalizeChannelKeywords, validateShortVideos } from "../lib/content-validation.js";
 import { aggregateReachRows, parseCsv, parseIsoDuration, selectThirtySecondRetention, summarizeShortsRow } from "../lib/youtube-analytics.js";
 import { buildTurkeySchedule } from "../lib/turkey-schedule.js";
-import { validateYoutubeMetadata } from "../lib/youtube-metadata.js";
+import { validateYoutubeMetadata, fitYoutubeTitle } from "../lib/youtube-metadata.js";
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { google } from "googleapis";
@@ -147,6 +147,8 @@ When narration language is Turkish, proofread every spoken narration scene for s
    const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
    let parsed;
    try{parsed=parseGeminiJson(raw);}catch(error){lastJsonError=String(error.message||"JSON çözümlenemedi");continue;}
+   parsed.title=fitYoutubeTitle(parsed.title,100);
+   parsed.short_title=fitYoutubeTitle(parsed.short_title,100);
    const issues=validateYoutubeMetadata(parsed,{language,short:false});
    if(issues.length){lastMetadataIssues=issues;continue;}
    return parsed;
@@ -206,7 +208,7 @@ JSON schema: {"topic":string,"short_videos":[{"title":string,"description":strin
   if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4){lastError="Gemini tam olarak 4 Shorts üretmedi";parsed=null;continue;}
   const validation=validateShortVideos(parsed.short_videos,seconds);
   if(!validation.valid){lastError=validation.error;parsed=null;continue;}
-  for(const item of parsed.short_videos){item.title=String(item.title||"").trim().slice(0,95);item.description=String(item.description||"").trim().slice(0,4500);item.tags=Array.isArray(item.tags)?item.tags.map(x=>String(x).trim()).filter(Boolean).slice(0,15):[];if(!item.description.includes(relatedUrl))item.description=(item.description+"\\n\\nİlgili uzun video: "+relatedUrl).trim();const issues=validateYoutubeMetadata(item,{language,short:true});if(issues.length){lastError="Shorts SEO kalite kontrolü başarısız: "+issues.join("; ");parsed=null;break;}}
+  for(const item of parsed.short_videos){item.title=fitYoutubeTitle(item.title,91);item.description=String(item.description||"").trim().slice(0,4500);item.tags=Array.isArray(item.tags)?item.tags.map(x=>String(x).trim()).filter(Boolean).slice(0,15):[];if(!item.description.includes(relatedUrl))item.description=(item.description+"\\n\\nİlgili uzun video: "+relatedUrl).trim();const issues=validateYoutubeMetadata(item,{language,short:true});if(issues.length){lastError="Shorts SEO kalite kontrolü başarısız: "+issues.join("; ");parsed=null;break;}}
   break;
  }
  if(!parsed)throw new Error(lastError||"Shorts üretimi yedek modellerle tamamlanamadı");
@@ -252,7 +254,7 @@ export default async function handler(req,res){
    const topic=String(b.topic||"Yapay zekâ, bilim ve gizem dünyasından şaşırtıcı bir hikâye").slice(0,300);
    const script=await generateScript(topic,language,settings,[],[]);
    const spokenWords=countSpokenWords(script),minimumWords=Math.ceil(Number(settings.long_video_minutes||10)*140),sceneCount=(script.scenes||[]).length;
-   const valid=sceneCount>=20&&spokenWords>=500;
+   const valid=sceneCount>=20&&spokenWords>=minimumWords;
    return json(res,200,{ok:true,testOnly:true,uploadAttempted:false,jobCreated:false,valid,topic:script.topic||topic,language,sceneCount,spokenWords,minimumWords,script});
   }
   if(path==="automation/complete-script"&&req.method==="POST"){
