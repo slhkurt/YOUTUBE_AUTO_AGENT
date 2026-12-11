@@ -34,7 +34,7 @@ jobs:
       - name: Install official Kaggle CLI
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --upgrade kaggle
+          python -m pip install --upgrade six kaggle
           kaggle --version
 
       - name: Verify authenticated Kaggle API access
