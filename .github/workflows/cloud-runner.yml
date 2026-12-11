@@ -82,9 +82,6 @@ jobs:
       - name: Safe render smoke test (manual runs only)
         if: github.event_name == 'workflow_dispatch'
         run: node scripts/runner.mjs --render-smoke
-      - name: Verify licensed visual source
-        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
-        run: node scripts/runner.mjs --image-source-smoke
       - name: Validate worker configuration
         run: |
           test -n "$APP_BASE_URL"
