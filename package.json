@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "check": "node --check api/index.js && node --check lib/turkey-schedule.js && node --check lib/content-validation.js && node --check lib/video-duration.js && node --check lib/youtube-analytics.js && node --check lib/youtube-metadata.js && node --check scripts/runner.mjs && bash -n scripts/android-install.sh scripts/android-runner.sh scripts/android-schedule.sh",
+    "check": "node --check api/index.js && node --check lib/turkey-schedule.js && node --check lib/content-validation.js && node --check lib/video-duration.js && node --check lib/long-video-parts.js && node --check lib/youtube-analytics.js && node --check lib/youtube-metadata.js && node --check scripts/runner.mjs && bash -n scripts/android-install.sh scripts/android-runner.sh scripts/android-schedule.sh",
     "test": "node --test"
   },
   "dependencies": {
