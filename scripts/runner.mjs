@@ -54,20 +54,39 @@ async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
 
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
 
+const commonsImageCache=new Map();
 async function commonsImage(query,dest){
+ const key=String(query||"").trim().toLowerCase();if(!key)return null;
+ let candidate=commonsImageCache.get(key);
+ if(candidate===undefined){
+  candidate=null;
+  try{
+   const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","8");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
+   const r=await fetch(u,{headers:{"User-Agent":"YouTubeAutoAgent/1.0 (personal content automation)"},signal:AbortSignal.timeout(10000)});
+   if(r.ok){
+    const j=await r.json();
+    for(const page of Object.values(j.query?.pages||{})){
+     const info=page?.imageinfo?.[0];if(!info?.thumburl)continue;
+     const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");
+     const permitted=/CC0|public domain|\\bCC BY(?:-SA)?\\b/i.test(license);
+     if(!permitted||/\\bNC\\b|\\bND\\b/i.test(license))continue;
+     const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");
+     const source=String(info.descriptionurl||info.url||"").replace(/[<>\\u0000-\\u001f]/g,"");
+     candidate={url:info.thumburl,credit:"Image: "+cleanMetadataText(page.title)+" — "+author+" — "+license+" — "+source};
+     break;
+    }
+   }
+  }catch{}
+  commonsImageCache.set(key,candidate);
+ }
+ if(!candidate)return null;
  try{
-  const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","8");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
-  const r=await fetch(u,{headers:{"User-Agent":"YouTubeAutoAgent/1.0 (personal content automation)"} });if(!r.ok)return null;const j=await r.json();
-  for(const page of Object.values(j.query?.pages||{})){
-   const info=page?.imageinfo?.[0];if(!info?.thumburl)continue;
-   const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");
-   const permitted=/CC0|public domain|\bCC BY(?:-SA)?\b/i.test(license);
-   if(!permitted||/\bNC\b|\bND\b/i.test(license))continue;
-   const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");const source=String(info.descriptionurl||info.url||"").replace(/[<>\u0000-\u001f]/g,"");
-   const img=await fetch(info.thumburl);if(!img.ok)continue;await fs.writeFile(dest,Buffer.from(await img.arrayBuffer()));
-   return {path:dest,credit:"Image: "+cleanMetadataText(page.title)+" — "+author+" — "+license+" — "+source};
-  }
-  return null;
+  const img=await fetch(candidate.url,{signal:AbortSignal.timeout(15000)});
+  if(!img.ok)return null;
+  const bytes=Buffer.from(await img.arrayBuffer());
+  if(bytes.length<2048||bytes.length>20*1024*1024)return null;
+  await fs.writeFile(dest,bytes);
+  return {path:dest,credit:candidate.credit};
  }catch{return null;}
 }
 const nasaImageCache=new Map();
