@@ -124,7 +124,8 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   let found=null;
   if(options.allowRemoteImages!==false){
    const visual=String(scene.visual_query||"").trim();
-   const queries=[visual,visual.split(/[,.]/)[0],title].filter((value,index,array)=>value&&array.indexOf(value)===index);
+   const compact=visual.replace(/[^\p{L}\p{N}\s-]/gu," ").split(/\s+/).filter(word=>word.length>2).slice(0,5).join(" ");
+   const queries=[visual,compact,visual.split(/[,.]/)[0],title].filter((value,index,array)=>value&&array.indexOf(value)===index);
    for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found){console.log("Görsel kaynağı bulundu:",query.slice(0,100),found.credit.startsWith("NASA")?"NASA":"Wikimedia Commons");break;}}
   }
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
@@ -178,6 +179,16 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
   return await insertAndVerify(compatible);
  }
 }
+async function imageSourceSmoke(){
+ const destination=path.join(work,"licensed-image-smoke.jpg");
+ const result=await commonsImage("Voyager 1 spacecraft",destination)||await nasaImage("Voyager 1 spacecraft",destination);
+ if(!result)throw new Error("Lisanslı görsel kaynakları testte sonuç vermedi; gerçek üretim başlatılmadı.");
+ const stat=await fs.stat(destination);
+ if(stat.size<2048)throw new Error("Görsel kaynağı testi geçersiz dosya döndürdü.");
+ console.log("LİSANSLI GÖRSEL KAYNAĞI TESTİ BAŞARILI");
+ console.log("Kaynak:",result.credit);
+ console.log("Dosya boyutu:",stat.size,"bayt");
+}
 async function renderSmoke(){
  const scenes=[{narration:"Bu, Android üzerinde çalışan yerel bir video üretim denemesidir. Bu test YouTube hesabına bağlanmaz ve hiçbir video yüklemez.",visual_query:""},{narration:"Seslendirme, altyazı, FFmpeg birleştirme ve gerçek video süresi kontrol ediliyor. Test tamamlandığında dosya cihazın ana dizinine kaydedilecek.",visual_query:""}];
  const result=await render(scenes,"long","tr","Yerel render testi",new Set(),{allowRemoteImages:false});
@@ -187,6 +198,7 @@ async function renderSmoke(){
 }
 async function main(){
  if(process.argv.includes("--render-smoke")){await renderSmoke();return;}
+ if(process.argv.includes("--image-source-smoke")){await imageSourceSmoke();return;}
  if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
  const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
  const data=await r.json();if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error(data.error||"Hazırlık isteği başarısız");}
