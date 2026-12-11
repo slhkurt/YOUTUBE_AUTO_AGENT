@@ -12,9 +12,6 @@ const secret=process.env.AUTOMATION_SECRET;
 const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json",...(bypass?{"x-vercel-protection-bypass":bypass}:{})};
 const font=process.env.FONT_PATH||(process.platform==="android"?"/system/fonts/Roboto-Bold.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf");
-let geminiApiKey="";
-let geminiImageModel="gemini-3.1-flash-lite-image";
-let geminiImageGenerationEnabled=false;
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
 const capture=(cmd,args)=>new Promise((resolve,reject)=>{let out="",err="";const p=spawn(cmd,args);p.stdout.on("data",x=>out+=x);p.stderr.on("data",x=>err+=x);p.on("error",reject);p.on("close",c=>c===0?resolve(out.trim()):reject(new Error(err||cmd+" exited "+c)));});
@@ -56,31 +53,6 @@ async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
 }
 
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
-async function generateAiImage(scene,title,aspect,dest){
- if(!geminiApiKey)throw new Error("Gemini görsel üretim anahtarı bulut çalışanına aktarılmadı");
- const prompt=[
-  "Create one original, high-quality visual still for a YouTube documentary scene.",
-  "Composition: "+(aspect==="short"?"vertical 9:16":"horizontal 16:9")+".",
-  "Documentary cinematic realism, detailed and visually engaging, natural believable lighting, strong subject separation.",
-  "The image must directly illustrate this scene, not a generic background.",
-  "Video title: "+String(title||"").slice(0,180),
-  "Scene narration: "+String(scene.narration||"").slice(0,1200),
-  "Visual direction: "+String(scene.visual_query||"").slice(0,1200),
-  "Be fact-grounded. Reconstruct only what is reasonably supported; do not invent factual details, labels, dates, insignia or technical components. If depicting an event that was not photographed, make it an illustrative reconstruction rather than pretending it is archival evidence.",
-  "No text, letters, subtitles, captions, logos, watermarks, borders, collages, split panels or UI."
- ].join("\n");
- const endpoint="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(geminiImageModel)+":generateContent?key="+encodeURIComponent(geminiApiKey);
- const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:aspect==="short"?"9:16":"16:9"}}}),signal:AbortSignal.timeout(65000)});
- const payload=await response.json().catch(()=>({}));
- if(!response.ok)throw new Error("Gemini görsel üretimi başarısız (HTTP "+response.status+"): "+String(payload.error?.message||"Bilinmeyen API hatası").slice(0,260));
- const part=(payload.candidates?.[0]?.content?.parts||[]).find(item=>item.inlineData?.data);
- if(!part)throw new Error("Gemini görsel üretim yanıtında resim verisi bulunamadı");
- const bytes=Buffer.from(part.inlineData.data,"base64");
- if(bytes.length<4096||bytes.length>20*1024*1024)throw new Error("Gemini görsel çıktısının boyutu geçersiz: "+bytes.length+" bayt");
- await fs.writeFile(dest,bytes);
- return {path:dest,credit:"AI-generated illustrative image (Gemini); not an archival photograph"};
-}
-
 const commonsImageCache=new Map();
 async function commonsImage(query,dest){
  const key=String(query||"").trim().toLowerCase();if(!key)return null;
@@ -160,6 +132,32 @@ async function nasaImage(query,dest){
   await fs.writeFile(dest,bytes);
   return {path:dest,credit:candidate.credit};
  }catch{return null;}
+}
+function cleanCaptionText(value){
+ let text=String(value??"").normalize("NFC");
+ const fixes=[["Ã§","ç"],["Ã‡","Ç"],["Ä±","ı"],["Ä°","İ"],["ÄŸ","ğ"],["Äž","Ğ"],["ÅŸ","ş"],["Åž","Ş"],["Ã¼","ü"],["Ãœ","Ü"],["Ã¶","ö"],["Ã–","Ö"],["â€™","’"],["â€œ","“"],["â€","”"],["â€“","–"],["â€”","—"],["Â "," "],["ï¿½",""]];
+ for(const [bad,good] of fixes)text=text.split(bad).join(good);
+ return text.replace(/[\u200B-\u200F\uFEFF\uFFFD]/g,"").replace(/[\u0000-\u001F\u007F]/g," ").replace(/[^\p{L}\p{N}\s.,!?;:'"“”‘’()–—-]/gu," ").replace(/\s+/g," ").trim();
+}
+function captionChunks(value,maxWords=7){
+ const words=cleanCaptionText(value).split(/\s+/).filter(Boolean),chunks=[];let current=[];
+ for(const word of words){
+  current.push(word);
+  if(current.length>=maxWords&&/[.!?…;:]$/.test(word)){chunks.push(current.join(" "));current=[];}
+  else if(current.length>=maxWords){chunks.push(current.join(" "));current=[];}
+ }
+ if(current.length)chunks.push(current.join(" "));
+ return chunks;
+}
+async function addBackgroundMusic(input,duration,title,aspect){
+ const music=path.join(work,aspect+"-ambient-score.mp3"),mixed=path.join(work,aspect+"-with-music.mp4");
+ const mood=/space|voyager|planet|universe|uzay|gezegen|evren|mystery|secret|sır|gizem|history|tarih|ancient|antik/i.test(title||"")?"mystery":/technology|science|bilim|robot|computer|teknoloji|gelecek/i.test(title||"")?"science":"documentary";
+ const notes=mood==="mystery"?[73.42,110,164.81,220]:mood==="science"?[65.41,130.81,196,261.63]:[82.41,123.47,185,246.94];
+ const inputs=notes.map(f=>["-f","lavfi","-i","sine=frequency="+f+":sample_rate=44100:duration="+duration.toFixed(3)]).flat();
+ const graph="[0:a]volume=0.006,lowpass=f=180[b];[1:a]volume=0.004,lowpass=f=520[p1];[2:a]volume=0.0028,lowpass=f=900[p2];[3:a]volume=0.0015,tremolo=f=0.16:d=0.45,lowpass=f=1500[p3];[b][p1][p2][p3]amix=inputs=4:duration=longest:normalize=0,afade=t=in:st=0:d=2,afade=t=out:st="+Math.max(0,duration-4).toFixed(3)+":d=4[m]";
+ await run("ffmpeg",["-y",...inputs,"-filter_complex",graph,"-map","[m]","-c:a","libmp3lame","-q:a","7",music]);
+ await run("ffmpeg",["-y","-i",input,"-i",music,"-filter_complex","[1:a]aresample=44100[m];[m][0:a]sidechaincompress=threshold=0.012:ratio=6:attack=25:release=650:makeup=1[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[a]","-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",mixed]);
+ return mixed;
 }
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
