@@ -52,7 +52,7 @@ test("accepts bilingual Shorts metadata", () => {
 test("fits long bilingual titles without dropping either language", () => {
   const title = fitYoutubeTitle("Kara Deliklerin İçinde Zaman Neden Farklı Akıyor ve Bilim İnsanları Bunu Nasıl Açıklıyor | Why Time Behaves Differently Inside Black Holes and How Scientists Explain It", 100);
   assert.ok(title.length <= 100);
-  assert.match(title, / \\| /);
+  assert.ok(title.includes(" | "));
   const [turkish, english] = title.split(" | ");
   assert.ok(turkish.length >= 18);
   assert.ok(english.length >= 18);
