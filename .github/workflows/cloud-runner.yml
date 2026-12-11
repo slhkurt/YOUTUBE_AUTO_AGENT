@@ -34,7 +34,6 @@ jobs:
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-      KAGGLE_RESEARCH_PATH: ${{ runner.temp }}/kaggle-research.json
       FONT_PATH: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
     steps:
       - name: Checkout
@@ -86,6 +85,8 @@ jobs:
         if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         shell: bash
         run: |
+          export KAGGLE_RESEARCH_PATH="$RUNNER_TEMP/kaggle-research.json"
+          echo "KAGGLE_RESEARCH_PATH=$KAGGLE_RESEARCH_PATH" >> "$GITHUB_ENV"
           if [ -z "$KAGGLE_API_TOKEN" ]; then
             echo "KAGGLE_API_TOKEN yok; mevcut YouTube araştırmasıyla devam edilecek."
             printf '[]' > "$KAGGLE_RESEARCH_PATH"
