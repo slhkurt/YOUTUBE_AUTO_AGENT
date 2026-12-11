@@ -376,15 +376,19 @@ export default async function handler(req,res){
    if(!["rendering","uploaded"].includes(job.status))return json(res,409,{ok:false,error:"İş onay bekleyen yükleme durumunda değil"});
    const times=job.content_type==="long"?[job.scheduled_publish_at]:job.short_scheduled_publish_at;
    let publishTimes=Array.isArray(times)?times.slice():[];
-   if(publishTimes.length!==ids.length||publishTimes.some(x=>!x||!Number.isFinite(Date.parse(x))||Date.parse(x)<=Date.now()+60000)){
-    const refreshed=buildTurkeySchedule(today());
+   const minimumLeadMs=20*60*1000;
+   if(publishTimes.length!==ids.length||publishTimes.some(x=>!x||!Number.isFinite(Date.parse(x))||Date.parse(x)<=Date.now()+minimumLeadMs)){
+    const refreshed=buildTurkeySchedule(today(),new Date(Date.now()+minimumLeadMs));
     publishTimes=job.content_type==="long"?[refreshed.long]:refreshed.shorts;
    }
    if(job.content_type==="shorts"){
     const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("id,status,scheduled_publish_at").eq("content_type","long").eq("long_video_id",job.source_long_video_id).in("status",["published","scheduled"]).maybeSingle();
     if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts için ilişkili uzun video kaydı doğrulanamadı"});
-    if(source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)>=Date.parse(publishTimes[0]))publishTimes=buildTurkeySchedule(today(),new Date(source.scheduled_publish_at)).shorts;
-    if(source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)>=Date.parse(publishTimes[0]))return json(res,409,{ok:false,error:"Shorts yayın saati ana videonun yayın saatinden sonra olmalı"});
+    if(source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)+minimumLeadMs>=Date.parse(publishTimes[0])){
+     const notBefore=new Date(Math.max(Date.now()+minimumLeadMs,Date.parse(source.scheduled_publish_at)+minimumLeadMs));
+     publishTimes=buildTurkeySchedule(today(),notBefore).shorts;
+    }
+    if(publishTimes.some(x=>Date.parse(x)<=Date.now()+minimumLeadMs)||source.status==="scheduled"&&Date.parse(source.scheduled_publish_at)+minimumLeadMs>=Date.parse(publishTimes[0]))return json(res,409,{ok:false,error:"Shorts yayın saatleri YouTube'un minimum planlama aralığına veya ana videonun yayın saatine uymuyor"});
    }
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"YouTube bağlantısı bulunamadı"});
    const {data:locked,error:lockError}=await db.from("agent_automation_jobs").update({status:"publishing",updated_at:new Date().toISOString()}).eq("id",job.id).in("status",["rendering","uploaded"]).select("id").maybeSingle();
