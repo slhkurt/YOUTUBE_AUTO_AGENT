@@ -117,7 +117,7 @@ async function nasaImage(query,dest){
 }
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
- const topicKey=String(title||"").replace(/\\s+\\|\\s+Bölüm\\s+\\d+\\/\\d+$/i,"").trim().toLocaleLowerCase();
+ const topicKey=String(title||"").replace(/\s+\|\s+Bölüm\s+\d+\/\d+$/i,"").trim().toLocaleLowerCase();
  let topicFallback=topicImageCache.get(topicKey)||null;
  for(let i=0;i<scenes.length;i++){
   const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".jpg",caption=stem+".txt",video=stem+".mp4";
