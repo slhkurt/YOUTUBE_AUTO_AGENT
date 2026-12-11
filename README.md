@@ -15,7 +15,8 @@ AI destekli YouTube içerik araştırma, üretim ve yayınlama otomasyonu.
 - Web paneli: React + Vite, Vercel
 - API: Vercel Node.js Functions
 - Veritabanı: Supabase
-- Metin üretimi: Gemini API\n- Ücretsiz araştırma zenginleştirmesi: Kaggle public dataset metadata (yalnızca başlık, güncelleme ve popülerlik sinyalleri; veri kümeleri otomatik indirilmez)
+- Metin üretimi: Gemini API
+- Ücretsiz araştırma zenginleştirmesi: Kaggle public dataset metadata (yalnızca başlık, güncelleme ve popülerlik sinyalleri; veri kümeleri otomatik indirilmez)
 - Bulut video işçisi: GitHub Actions + Ubuntu + FFmpeg + eSpeak
 - YouTube: Google OAuth 2.0 + YouTube Data API v3
 - Android Termux: yalnızca isteğe bağlı acil/yerel test aracı; günlük kullanım gerekmez.
