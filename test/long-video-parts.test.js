@@ -16,7 +16,7 @@ test("splits overlength narration into two balanced scene groups", () => {
   const parts = splitScenesIntoParts(scenes);
   assert.equal(parts.length, 2);
   assert.ok(parts.every(part => part.length >= 5));
-  const sizes = parts.map(part => part.reduce((n, item) => n + item.narration.split(/\\s+/).length, 0));
+  const sizes = parts.map(part => part.reduce((n, item) => n + item.narration.trim().split(" ").length, 0));
   assert.ok(Math.abs(sizes[0] - sizes[1]) <= 120);
 });
 
