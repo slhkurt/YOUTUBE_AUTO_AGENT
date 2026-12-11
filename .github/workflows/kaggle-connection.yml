@@ -25,6 +25,7 @@ jobs:
             exit 1
           fi
           echo "Kaggle API token secret is present (value is not displayed)."
+          echo "Token length: ${#KAGGLE_API_TOKEN} (value hidden)."
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -37,12 +38,28 @@ jobs:
           python -m pip install --upgrade six kaggle
           kaggle --version
 
+      - name: Inspect supported dataset-list options
+        shell: bash
+        run: |
+          kaggle datasets list --help
+
       - name: Verify authenticated Kaggle API access
         shell: bash
         run: |
-          set -euo pipefail
-          kaggle datasets list --search "video" --page 1 --csv > "$RUNNER_TEMP/kaggle-datasets.csv"
-          test -s "$RUNNER_TEMP/kaggle-datasets.csv"
+          set +e
+          kaggle datasets list --search "video" --page 1 --csv > "$RUNNER_TEMP/kaggle-out.txt" 2> "$RUNNER_TEMP/kaggle-err.txt"
+          status=$?
+          set -e
+          echo "Kaggle CLI exit code: $status"
+          echo "--- STDERR (credentials are never printed) ---"
+          sed -n '1,120p' "$RUNNER_TEMP/kaggle-err.txt"
+          echo "--- STDOUT (first 20 lines) ---"
+          sed -n '1,20p' "$RUNNER_TEMP/kaggle-out.txt"
+          if [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          if [ ! -s "$RUNNER_TEMP/kaggle-out.txt" ]; then
+            echo "::error::Kaggle returned no dataset metadata."
+            exit 1
+          fi
           echo "Kaggle API authentication and dataset listing succeeded."
-          echo "Sample results (public metadata only):"
-          head -n 4 "$RUNNER_TEMP/kaggle-datasets.csv"
