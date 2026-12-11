@@ -160,7 +160,7 @@ async function createFreeIllustration(scene,title,aspect,index,dest){
   for(let c=0;c<3;c++)pixels[offset+c]=Math.max(0,Math.min(255,Math.round((colors[0][c]*(1-t)+colors[1][c]*t)*v)));
  }
  const set=(x,y,color)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=width||y>=height)return;const p=(y*width+x)*3;for(let c=0;c<3;c++)pixels[p+c]=color[c];};
- const line=(x0,y0,x1,y1,color,thick=1)=>{let dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;for(;;){for(let ox=-thick;ox<=thick;ox++)for(let oy=-thick;oy<=thick;oy++)if(ox*ox+oy*oy<=thick*thick+1)set(x0+ox,y0+oy,color);if(x0===x1&&y0===y1)break;const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}};
+ const line=(x0,y0,x1,y1,color,thick=1)=>{x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);let dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;for(;;){for(let ox=-thick;ox<=thick;ox++)for(let oy=-thick;oy<=thick;oy++)if(ox*ox+oy*oy<=thick*thick+1)set(x0+ox,y0+oy,color);if(x0===x1&&y0===y1)break;const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}};
  const circle=(cx,cy,r,color,fill=false)=>{const r0=Math.max(1,Math.floor(r));for(let y=-r0;y<=r0;y++)for(let x=-r0;x<=r0;x++){const d=x*x+y*y;if(fill?d<=r0*r0:Math.abs(d-r0*r0)<r0*2)set(cx+x,cy+y,color);}};
  const ellipse=(cx,cy,rx,ry,color)=>{for(let t=0;t<Math.PI*2;t+=0.008)set(cx+Math.cos(t)*rx,cy+Math.sin(t)*ry,color);};
  for(let n=0;n<(kind==="space"?100:55);n++){const x=random()*width,y=random()*height;set(x,y,n%8===0?[115,196,220]:[150,171,190]);}
