@@ -52,6 +52,7 @@ async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
 }
 
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
+function splitLongScenes(scenes){const valid=(Array.isArray(scenes)?scenes:[]).filter(x=>String(x?.narration||"").trim());const words=x=>String(x.narration||"").trim().split(/\s+/).filter(Boolean).length;const total=valid.reduce((n,x)=>n+words(x),0);if(total<=1800)return [valid];if(total>3600)throw new Error("Uzun içerik iki parçaya bölündüğünde bile 12 dakikayı aşabilir; güvenli yükleme yapılmadı.");let left=0,best=1,diff=Infinity;for(let i=1;i<valid.length;i++){left+=words(valid[i-1]);const d=Math.abs(total/2-left);if(d<diff){diff=d;best=i;}}const parts=[valid.slice(0,best),valid.slice(best)];if(parts.some(p=>p.length<5))throw new Error("İki bölümlü video için sahne dağılımı yetersiz; yükleme yapılmadı.");return parts;}
 async function commonsImage(query,dest){
  try{
   const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","1");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
@@ -149,13 +150,18 @@ async function main(){
    if(!completed)throw new Error("Uzun senaryo dört aşamada gerekli kelime sayısına ulaşamadı; YouTube yüklemesi yapılmadı.");
   }
   if(data.contentType==="long"){
-   const longRender=await render(script.scenes||[],"long",job.language,script.title,attributions);assertDuration(longRender.duration,Number(targetDurationSeconds||600),"Uzun video");
-   script.description=(script.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
-   const longId=await uploadVideo(youtube,longRender.file,script,"private",false);uploadedLongId=longId;
-   try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:longId,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}
-   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:longId,shortVideoIds:[]})});
-   if(!done.ok)throw new Error("Uzun video yüklendi ancak kayıt güncellenemedi");
-   console.log("Uzun video özel yüklendi; Türkiye saatine göre otomatik herkese açık yayın planına alındı:",longId);
+   const sceneParts=splitLongScenes(script.scenes||[]),longIds=[];
+   for(let partIndex=0;partIndex<sceneParts.length;partIndex++){
+    const partNumber=partIndex+1,partScript={...script,scenes:sceneParts[partIndex],title:sceneParts.length>1?`${script.title} | Bölüm ${partNumber}/${sceneParts.length}`:script.title,description:sceneParts.length>1?`${script.description||""}\n\nBu belgesel serisinin ${partNumber}. bölümüdür. ${partNumber===1?"Devamı: Bölüm 2.":"Önceki bölüm: Bölüm 1."}`:script.description};
+    const partRender=await render(partScript.scenes,"long",job.language,partScript.title,attributions);assertDuration(partRender.duration,Number(targetDurationSeconds||600),"Uzun video Bölüm "+partNumber);
+    const finalFile=path.join(work,"long-part-"+partNumber+".mp4");await fs.copyFile(partRender.file,finalFile);
+    partScript.description=(partScript.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
+    const id=await uploadVideo(youtube,finalFile,partScript,"private",false);longIds.push(id);if(partIndex===0)uploadedLongId=id;
+    if(partIndex===0){try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}}
+   }
+   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoIds:longIds,shortVideoIds:[]})});
+   if(!done.ok)throw new Error("Uzun video bölümleri yüklendi ancak kayıt güncellenemedi");
+   console.log("Uzun video bölümleri özel yüklendi; otomatik yayın takvimi oluşturuldu:",longIds.join(", "));
   }else{
    const items=script.short_videos||[];if(items.length!==4)throw new Error("Shorts üretimi 4 ayrı video içermiyor");
    const ids=[];
