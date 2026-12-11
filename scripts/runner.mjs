@@ -68,8 +68,8 @@ async function commonsImage(query,dest){
     for(const page of Object.values(j.query?.pages||{})){
      const info=page?.imageinfo?.[0];if(!info?.thumburl)continue;
      const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");
-     const permitted=/CC0|public domain|\\bCC BY(?:-SA)?\\b/i.test(license);
-     if(!permitted||/\\bNC\\b|\\bND\\b/i.test(license))continue;
+     const permitted=/CC0|public domain|\bCC BY(?:-SA)?\b/i.test(license);
+     if(!permitted||/\bNC\b|\bND\b/i.test(license))continue;
      const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");
      const source=String(info.descriptionurl||info.url||"").replace(/[<>\\u0000-\\u001f]/g,"");
      candidate={url:info.thumburl,credit:"Image: "+cleanMetadataText(page.title)+" — "+author+" — "+license+" — "+source};
@@ -147,7 +147,8 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   if(options.allowRemoteImages!==false){
    const visual=String(scene.visual_query||"").trim();
    const compact=visual.replace(/[^\p{L}\p{N}\s-]/gu," ").split(/\s+/).filter(word=>word.length>2).slice(0,5).join(" ");
-   const queries=[visual,compact,visual.split(/[,.]/)[0],title].filter((value,index,array)=>value&&array.indexOf(value)===index);
+   const voyagerAliases=/voyager\\s*1/i.test(visual+" "+title)?["Voyager 1 spacecraft","Voyager spacecraft NASA","Voyager 1 NASA"]:[];
+   const queries=[visual,compact,visual.split(/[,.]/)[0],...voyagerAliases,title].filter((value,index,array)=>value&&array.indexOf(value)===index);
    for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found){console.log("Görsel kaynağı bulundu:",query.slice(0,100),found.credit.startsWith("NASA")?"NASA":"Wikimedia Commons");break;}}
   }
   if(!found&&options.allowRemoteImages!==false&&topicFallback){await fs.copyFile(topicFallback.path,image);found={path:image,credit:topicFallback.credit};console.warn("Sahneye özel görsel bulunamadı; konuya ait lisanslı arşiv görseli kullanılıyor:",String(scene.visual_query||title).slice(0,100));}
