@@ -60,6 +60,26 @@ jobs:
           await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, outputLine));
           console.log(data.enabled ? "Otomasyon açık; bulut üretim adımları hazırlanacak." : "Otomasyon kapalı; zamanlanmış çalışmada maliyetli adımlar atlanacak.");
           NODE
+      - name: Cancel superseded scheduled long-video parts
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cancel-duplicate-long]')
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.APP_BASE_URL + "/api/automation/cancel-scheduled", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
+              "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ jobId: "4c4351be-54d6-4d83-aecf-1f9469fba6b4" })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 2 || data.privacyStatus !== "private") {
+            console.error("Eski planlı videolar güvenle iptal edilemedi:", response.status, data.error || JSON.stringify(data));
+            process.exit(1);
+          }
+          console.log("Eski planlı video bölümleri iptal edildi ve gizlilik durumu doğrulandı:", data.cancelledVideoIds.join(", "));
+          NODE
       - name: Install video tools
         if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
         run: |
