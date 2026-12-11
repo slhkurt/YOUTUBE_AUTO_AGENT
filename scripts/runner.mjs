@@ -12,6 +12,8 @@ const secret=process.env.AUTOMATION_SECRET;
 const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json",...(bypass?{"x-vercel-protection-bypass":bypass}:{})};
 const font=process.env.FONT_PATH||(process.platform==="android"?"/system/fonts/Roboto-Bold.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf");
+let geminiApiKey="";
+let geminiImageModel="gemini-2.5-flash-image";
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
 const capture=(cmd,args)=>new Promise((resolve,reject)=>{let out="",err="";const p=spawn(cmd,args);p.stdout.on("data",x=>out+=x);p.stderr.on("data",x=>err+=x);p.on("error",reject);p.on("close",c=>c===0?resolve(out.trim()):reject(new Error(err||cmd+" exited "+c)));});
@@ -53,6 +55,30 @@ async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
 }
 
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
+async function generateAiImage(scene,title,aspect,dest){
+ if(!geminiApiKey)throw new Error("Gemini görsel üretim anahtarı bulut çalışanına aktarılmadı");
+ const prompt=[
+  "Create one original, high-quality visual still for a YouTube documentary scene.",
+  "Composition: "+(aspect==="short"?"vertical 9:16":"horizontal 16:9")+".",
+  "Documentary cinematic realism, detailed and visually engaging, natural believable lighting, strong subject separation.",
+  "The image must directly illustrate this scene, not a generic background.",
+  "Video title: "+String(title||"").slice(0,180),
+  "Scene narration: "+String(scene.narration||"").slice(0,1200),
+  "Visual direction: "+String(scene.visual_query||"").slice(0,1200),
+  "Be fact-grounded. Reconstruct only what is reasonably supported; do not invent factual details, labels, dates, insignia or technical components. If depicting an event that was not photographed, make it an illustrative reconstruction rather than pretending it is archival evidence.",
+  "No text, letters, subtitles, captions, logos, watermarks, borders, collages, split panels or UI."
+ ].join("\n");
+ const endpoint="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(geminiImageModel)+":generateContent?key="+encodeURIComponent(geminiApiKey);
+ const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseModalities:["IMAGE"],imageConfig:{aspectRatio:aspect==="short"?"9:16":"16:9"}}}),signal:AbortSignal.timeout(65000)});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error("Gemini görsel üretimi başarısız (HTTP "+response.status+"): "+String(payload.error?.message||"Bilinmeyen API hatası").slice(0,260));
+ const part=(payload.candidates?.[0]?.content?.parts||[]).find(item=>item.inlineData?.data);
+ if(!part)throw new Error("Gemini görsel üretim yanıtında resim verisi bulunamadı");
+ const bytes=Buffer.from(part.inlineData.data,"base64");
+ if(bytes.length<4096||bytes.length>20*1024*1024)throw new Error("Gemini görsel çıktısının boyutu geçersiz: "+bytes.length+" bayt");
+ await fs.writeFile(dest,bytes);
+ return {path:dest,credit:"AI-generated illustrative image (Gemini); not an archival photograph"};
+}
 
 const commonsImageCache=new Map();
 async function commonsImage(query,dest){
@@ -136,25 +162,16 @@ async function nasaImage(query,dest){
 }
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
- const topicKey=String(title||"").replace(/\s+\|\s+Bölüm\s+\d+\/\d+$/i,"").trim().toLocaleLowerCase();
- let topicFallback=topicImageCache.get(topicKey)||null;
  for(let i=0;i<scenes.length;i++){
-  const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".jpg",caption=stem+".txt",video=stem+".mp4";
+  const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".png",caption=stem+".txt",video=stem+".mp4";
   const narration=safeText(scene.narration);if(!narration)continue;
   const voice=language==="tr"?"tr-TR-AhmetNeural":"en-US-GuyNeural";
   await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio]);
   let found=null;
-  if(options.allowRemoteImages!==false){
-   const visual=String(scene.visual_query||"").trim();
-   const compact=visual.replace(/[^\p{L}\p{N}\s-]/gu," ").split(/\s+/).filter(word=>word.length>2).slice(0,5).join(" ");
-   const voyagerAliases=/voyager\s*1/i.test(visual+" "+title)?["Voyager 1 spacecraft","Voyager spacecraft NASA","Voyager 1 NASA"]:[];
-   const queries=[visual,compact,visual.split(/[,.]/)[0],...voyagerAliases,title].filter((value,index,array)=>value&&array.indexOf(value)===index);
-   for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found){console.log("Görsel kaynağı bulundu:",query.slice(0,100),found.credit.startsWith("NASA")?"NASA":"Wikimedia Commons");break;}}
-  }
-  if(!found&&options.allowRemoteImages!==false&&topicFallback){await fs.copyFile(topicFallback.path,image);found={path:image,credit:topicFallback.credit};console.warn("Sahneye özel görsel bulunamadı; konuya ait lisanslı arşiv görseli kullanılıyor:",String(scene.visual_query||title).slice(0,100));}
+  if(options.allowRemoteImages!==false)found=await generateAiImage(scene,title,aspect,image);
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
-  else if(!found)throw new Error("Sahne için lisanslı görsel bulunamadı; görüntüsüz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
-  if(found){attributions.add(found.credit);if(!topicFallback){topicFallback={path:image,credit:found.credit};topicImageCache.set(topicKey,topicFallback);}}
+  else if(!found)throw new Error("Sahne için yapay zekâ görseli oluşturulamadı; görselsiz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
+  if(found)attributions.add(found.credit);
   const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/).slice(0,12);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
   const motion="zoompan=z='min(zoom+0.00008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";const vf=scale+","+motion+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
@@ -203,16 +220,6 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
   return await insertAndVerify(compatible);
  }
 }
-async function imageSourceSmoke(){
- const destination=path.join(work,"licensed-image-smoke.jpg");
- const result=await commonsImage("Voyager 1 spacecraft",destination)||await nasaImage("Voyager 1 spacecraft",destination);
- if(!result)throw new Error("Lisanslı görsel kaynakları testte sonuç vermedi; gerçek üretim başlatılmadı.");
- const stat=await fs.stat(destination);
- if(stat.size<2048)throw new Error("Görsel kaynağı testi geçersiz dosya döndürdü.");
- console.log("LİSANSLI GÖRSEL KAYNAĞI TESTİ BAŞARILI");
- console.log("Kaynak:",result.credit);
- console.log("Dosya boyutu:",stat.size,"bayt");
-}
 async function renderSmoke(){
  const scenes=[{narration:"Bu, Android üzerinde çalışan yerel bir video üretim denemesidir. Bu test YouTube hesabına bağlanmaz ve hiçbir video yüklemez.",visual_query:""},{narration:"Seslendirme, altyazı, FFmpeg birleştirme ve gerçek video süresi kontrol ediliyor. Test tamamlandığında dosya cihazın ana dizinine kaydedilecek.",visual_query:""}];
  const result=await render(scenes,"long","tr","Yerel render testi",new Set(),{allowRemoteImages:false});
@@ -227,7 +234,7 @@ async function main(){
  const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
  const data=await r.json();if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error(data.error||"Hazırlık isteği başarısız");}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
- const {job,script,accessToken,visibility,targetDurationSeconds}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");script.language=job.language;
+ const {job,script,accessToken,visibility,targetDurationSeconds,geminiApiKey:apiKey,geminiImageModel:apiImageModel}=data;geminiApiKey=String(apiKey||"");geminiImageModel=String(apiImageModel||"gemini-2.5-flash-image");if(!job?.id||!accessToken||!script||!geminiApiKey)throw new Error("Sunucu üretim veya Gemini görsel verisini eksik döndürdü");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
@@ -253,7 +260,7 @@ async function main(){
     const finalFile=path.join(work,"long-part-"+partNumber+".mp4");await fs.copyFile(partRender.file,finalFile);
     partScript.description=(partScript.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
     const id=await uploadVideo(youtube,finalFile,partScript,"private",false);longIds.push(id);uploadedLongIds.push(id);if(partIndex===0)uploadedLongId=id;
-    if(partIndex===0){try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}}
+    if(partIndex===0){try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.png"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}}
    }
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoIds:longIds,shortVideoIds:[]})});
    if(!done.ok)throw new Error("Uzun video bölümleri yüklendi ancak kayıt güncellenemedi");
