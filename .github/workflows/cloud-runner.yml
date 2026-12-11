@@ -70,6 +70,12 @@ jobs:
       - name: Install application dependencies
         if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
         run: npm install --omit=dev
+      - name: Verify natural Turkish neural narration
+        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
+        run: |
+          python3 -m edge_tts --voice tr-TR-AhmetNeural --text "Merhaba, bu video için doğal Türkçe seslendirme kalite kontrolü yapılıyor." --write-media "$RUNNER_TEMP/yaa-tts-smoke.mp3"
+          test -s "$RUNNER_TEMP/yaa-tts-smoke.mp3"
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/yaa-tts-smoke.mp3"
       - name: Safe render smoke test (manual runs only)
         if: github.event_name == 'workflow_dispatch'
         run: node scripts/runner.mjs --render-smoke
