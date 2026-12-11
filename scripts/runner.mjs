@@ -196,7 +196,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  const output=path.join(work,aspect+".mp4");
  await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);
  let duration=await probeDuration(output);
- const minimum=aspect==="long"?300:45,maximum=aspect==="long"?540:180;
+ const minimum=options.smoke?2:(aspect==="long"?300:45),maximum=options.smoke?600:(aspect==="long"?540:180);
  let calibrated=false,finalFile=output;
  if(duration<minimum||duration>maximum){
   const target=duration<minimum?(aspect==="long"?420:50):(aspect==="long"?420:170);
@@ -206,7 +206,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   await run("ffmpeg",["-y","-i",output,"-map","0:v:0","-map","0:a:0",...videoFilters,"-filter:a",filter,"-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",calibratedFile]);
   duration=await probeDuration(calibratedFile);finalFile=calibratedFile;calibrated=true;
  }
- assertDuration(duration,aspect==="long"?420:50,aspect==="long"?"Uzun video":"Shorts 1");
+ if(!options.smoke)assertDuration(duration,aspect==="long"?420:50,aspect==="long"?"Uzun video":"Shorts 1");
  const musicFile=await addBackgroundMusic(finalFile,duration,title,aspect);
  console.log("Ücretsiz özgün arka plan müziği eklendi; konuşma sırasında otomatik kısılıyor.");
  return {file:musicFile,duration,calibrated};
@@ -238,14 +238,13 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
 }
 async function renderSmoke(){
  const scenes=[{narration:"Bu, Android üzerinde çalışan yerel bir video üretim denemesidir. Bu test YouTube hesabına bağlanmaz ve hiçbir video yüklemez.",visual_query:""},{narration:"Seslendirme, altyazı, FFmpeg birleştirme ve gerçek video süresi kontrol ediliyor. Test tamamlandığında dosya cihazın ana dizinine kaydedilecek.",visual_query:""}];
- const result=await render(scenes,"long","tr","Yerel render testi",new Set(),{allowRemoteImages:false});
+ const result=await render(scenes,"long","tr","Yerel render testi",new Set(),{allowRemoteImages:false,smoke:true});
  if(!Number.isFinite(result.duration)||result.duration<2)throw new Error("Render testi geçersiz video süresi döndürdü");
  const destination=path.join(os.homedir(),"yaa-render-smoke.mp4");await fs.copyFile(result.file,destination);
  console.log("RENDER TESTİ BAŞARILI");console.log("Süre (sn):",result.duration.toFixed(1));console.log("Dosya:",destination);console.log("YouTube yüklemesi yapılmadı.");
 }
 async function main(){
  if(process.argv.includes("--render-smoke")){await renderSmoke();return;}
- if(process.argv.includes("--image-source-smoke")){await imageSourceSmoke();return;}
  if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
  const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
  const data=await r.json();if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error(data.error||"Hazırlık isteği başarısız");}
