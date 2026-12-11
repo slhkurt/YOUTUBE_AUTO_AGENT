@@ -136,6 +136,19 @@ async function main(){
  const attributions=new Set();let uploadedLongId=null;const uploadedShortIds=[];
  try{
   if(data.contentType==="long"){
+   let completed=false;
+   for(let attempt=0;attempt<4;attempt++){
+    const response=await fetch(base+"/api/automation/complete-script",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error||"Uzun senaryo tamamlanamadı");
+    if(result.script)Object.assign(script,result.script);
+    script.language=job.language;
+    console.log("Senaryo tamamlama:",result.spokenWords,"/",result.minimumWords,"kelime; sahne:",result.sceneCount);
+    if(result.done){completed=true;break;}
+   }
+   if(!completed)throw new Error("Uzun senaryo dört aşamada gerekli kelime sayısına ulaşamadı; YouTube yüklemesi yapılmadı.");
+  }
+  if(data.contentType==="long"){
    const longRender=await render(script.scenes||[],"long",job.language,script.title,attributions);assertDuration(longRender.duration,Number(targetDurationSeconds||600),"Uzun video");
    script.description=(script.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
    const longId=await uploadVideo(youtube,longRender.file,script,visibility||"public",false);uploadedLongId=longId;
