@@ -389,6 +389,7 @@ export default async function handler(req,res){
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"YouTube bağlantısı bulunamadı"});
    const {data:locked,error:lockError}=await db.from("agent_automation_jobs").update({status:"publishing",updated_at:new Date().toISOString()}).eq("id",job.id).in("status",["rendering","uploaded"]).select("id").maybeSingle();
    if(lockError)throw lockError;if(!locked)return json(res,409,{ok:false,error:"Yükleme doğrulaması başka bir istek tarafından başlatılmış"});
+   const scheduledIds=[];
    try{
     const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
     const check=await yt.videos.list({part:["snippet","status","processingDetails"],id:ids}),found=check.data.items||[];
@@ -400,18 +401,11 @@ export default async function handler(req,res){
      if(["rejected","failed","deleted"].includes(video.status?.uploadStatus)||["failed","terminated"].includes(video.processingDetails?.processingStatus)||video.status?.rejectionReason)throw new Error("YouTube videoyu işleme sırasında reddetti: "+(video.status?.rejectionReason||video.status?.uploadStatus||video.processingDetails?.processingStatus));
      if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("YouTube video işleme henüz tamamlanmadı; onaya sunulmadı");
     }
-    const scheduledIds=[];
-    try{
-     for(let i=0;i<ids.length;i++){
-      const result=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:publishTimes[i]}}});
-      const actual=Date.parse(result.data.status?.publishAt||"");
-      if(!Number.isFinite(actual)||Math.abs(actual-Date.parse(publishTimes[i]))>60000)throw new Error("YouTube planlanan yayın saatini doğrulamadı: "+ids[i]);
-      scheduledIds.push(ids[i]);
-     }
-    }catch(scheduleError){
-     const rollbackErrors=[];
-     for(const id of scheduledIds){try{await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});}catch(rollbackError){rollbackErrors.push(String(rollbackError.message||rollbackError).slice(0,160));}}
-     throw new Error(String(scheduleError.message||scheduleError)+(rollbackErrors.length?"; geri alma uyarısı: "+rollbackErrors.join("; "):""));
+    for(let i=0;i<ids.length;i++){
+     const result=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:publishTimes[i]}}});
+     const actual=Date.parse(result.data.status?.publishAt||"");
+     if(!Number.isFinite(actual)||Math.abs(actual-Date.parse(publishTimes[i]))>60000)throw new Error("YouTube planlanan yayın saatini doğrulamadı: "+ids[i]);
+     scheduledIds.push(ids[i]);
     }
     const now=new Date().toISOString();
     const patch={status:"scheduled",long_video_id:job.content_type==="long"?ids[0]:job.long_video_id,short_video_id:job.content_type==="shorts"?ids[0]:job.short_video_id,short_video_ids:job.content_type==="shorts"?ids:(job.short_video_ids||[]),scheduled_publish_at:job.content_type==="long"?publishTimes[0]:job.scheduled_publish_at,short_scheduled_publish_at:job.content_type==="shorts"?publishTimes:(job.short_scheduled_publish_at||[]),approved_at:null,published_at:null,error_message:null,updated_at:now};
@@ -419,9 +413,14 @@ export default async function handler(req,res){
     if(saveError)throw saveError;
     return json(res,200,{ok:true,job:pending,videoIds:ids,visibility:"private_until_scheduled",approvalRequired:false,scheduledAt:publishTimes,timeZone:"Europe/Istanbul",message:"Videolar YouTube'da özel olarak güvenceye alındı ve belirtilen saatlerde otomatik herkese açık yayımlanmak üzere planlandı. Kullanıcı onayı gerekmiyor."});
    }catch(e){
-    const message=String(e.message||"Yükleme doğrulaması başarısız");
+    const rollbackErrors=[];
+    for(const id of scheduledIds){
+     try{const {client:rollbackClient}=await freshAccessToken(connection);await google.youtube({version:"v3",auth:rollbackClient}).videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});}
+     catch(rollbackError){rollbackErrors.push(String(rollbackError.message||rollbackError).slice(0,160));}
+    }
+    const message=String(e.message||"Yükleme doğrulaması başarısız")+(rollbackErrors.length?"; geri alma uyarısı: "+rollbackErrors.join("; "):"");
     await db.from("agent_automation_jobs").update({status:"failed",error_message:message.slice(0,1000),updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","publishing");
-    return json(res,502,{ok:false,error:message});
+    return json(res,502,{ok:false,error:message,rollbackWarnings:rollbackErrors});
    }
   }
   return json(res,404,{ok:false,error:"Endpoint not found"});
