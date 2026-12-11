@@ -54,7 +54,7 @@ async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
 
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
 const commonsImageCache=new Map();
-async function commonsImage(query,dest){
+async function commonsImage(query,dest,usedImages=new Set()){
  const key=String(query||"").trim().toLowerCase();if(!key)return null;
  let candidate=commonsImageCache.get(key);
  if(candidate===undefined){
@@ -65,7 +65,7 @@ async function commonsImage(query,dest){
    if(r.ok){
     const j=await r.json();
     for(const page of Object.values(j.query?.pages||{})){
-     const info=page?.imageinfo?.[0];if(!info?.thumburl)continue;
+     const info=page?.imageinfo?.[0];if(!info?.thumburl||usedImages.has(info.thumburl))continue;
      const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");
      const permitted=/CC0|public domain|\bCC BY(?:-SA)?\b/i.test(license);
      if(!permitted||/\bNC\b|\bND\b/i.test(license))continue;
@@ -85,12 +85,12 @@ async function commonsImage(query,dest){
   const bytes=Buffer.from(await img.arrayBuffer());
   if(bytes.length<2048||bytes.length>20*1024*1024)return null;
   await fs.writeFile(dest,bytes);
+  usedImages.add(candidate.url);
   return {path:dest,credit:candidate.credit};
  }catch{return null;}
 }
 const nasaImageCache=new Map();
-const topicImageCache=new Map();
-async function nasaImage(query,dest){
+async function nasaImage(query,dest,usedImages=new Set()){
  const key=String(query||"").trim().toLowerCase();
  if(!key)return null;
  let candidate=nasaImageCache.get(key);
@@ -114,7 +114,7 @@ async function nasaImage(query,dest){
      const urls=Array.isArray(assets)?assets:[];
      const imageUrls=urls.filter(url=>typeof url==="string"&&/^https:\/\//i.test(url)&&/\.(?:jpe?g|png)$/i.test(new URL(url).pathname)&&!/(?:thumb|small|medium|large)/i.test(new URL(url).pathname));
      const chosen=imageUrls[0]||urls.find(url=>typeof url==="string"&&/\.(?:jpe?g|png)(?:\?|$)/i.test(url));
-     if(!chosen)continue;
+     if(!chosen||usedImages.has(chosen))continue;
      const id=String(meta.nasa_id||"").replace(/[^A-Za-z0-9_-]/g,"");
      candidate={url:chosen,credit:"NASA Image and Video Library — "+cleanMetadataText(meta.photographer||meta.secondary_creator||center)+" — public domain unless otherwise noted — https://images.nasa.gov/details/"+id};
      break;
@@ -130,6 +130,7 @@ async function nasaImage(query,dest){
   const bytes=Buffer.from(await response.arrayBuffer());
   if(bytes.length<2048||bytes.length>20*1024*1024)return null;
   await fs.writeFile(dest,bytes);
+  usedImages.add(candidate.url);
   return {path:dest,credit:candidate.credit};
  }catch{return null;}
 }
