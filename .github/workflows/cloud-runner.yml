@@ -89,7 +89,7 @@ jobs:
           grep -q -- '-->' "$RUNNER_TEMP/yaa-tts-smoke.srt"
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/yaa-tts-smoke.mp3"
       - name: Verify timed subtitles and background score in a real render
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.automation.outputs.enabled == 'true'
         run: node scripts/runner.mjs --render-smoke
       - name: Validate worker configuration
         run: |
