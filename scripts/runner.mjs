@@ -221,7 +221,8 @@ async function main(){
    if(!completed)throw new Error("Uzun senaryo dört aşamada gerekli kelime sayısına ulaşamadı; YouTube yüklemesi yapılmadı.");
   }
   if(data.contentType==="long"){
-   const sceneParts=splitScenesIntoParts(script.scenes||[]),longIds=[];
+   const targetMinutes=Number(targetDurationSeconds||420)/60;
+   const sceneParts=splitScenesIntoParts(script.scenes||[],{splitThresholdWords:Math.ceil(targetMinutes*145*1.2),maximumWords:Math.ceil(targetMinutes*145*2.5),minimumScenesPerPart:5}),longIds=[];
    for(let partIndex=0;partIndex<sceneParts.length;partIndex++){
     const partNumber=partIndex+1,partScript={...script,scenes:sceneParts[partIndex],title:sceneParts.length>1?`${script.title} | Bölüm ${partNumber}/${sceneParts.length}`:script.title,description:sceneParts.length>1?`${script.description||""}\n\nBu belgesel serisinin ${partNumber}. bölümüdür. ${partNumber===1?"Devamı: Bölüm 2.":"Önceki bölüm: Bölüm 1."}`:script.description};
     const partRender=await render(partScript.scenes,"long",job.language,partScript.title,attributions);assertDuration(partRender.duration,Number(targetDurationSeconds||600),"Uzun video Bölüm "+partNumber);
