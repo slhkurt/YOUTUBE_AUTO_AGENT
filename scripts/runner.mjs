@@ -56,23 +56,36 @@ const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
 
 async function commonsImage(query,dest){
  try{
-  const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","1");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
-  const r=await fetch(u,{headers:{"User-Agent":"YouTubeAutoAgent/1.0 (personal content automation)"} });if(!r.ok)return null;const j=await r.json();const page=Object.values(j.query?.pages||{})[0];const info=page?.imageinfo?.[0];if(!info?.thumburl)return null;
-  const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");if(license.toUpperCase().includes("NC")||license.toUpperCase().includes("ND")||(!license.toUpperCase().includes("CC0")&&!license.toLowerCase().includes("public domain")&&!license.toUpperCase().includes("CC BY")))return null;const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");const source=String(info.descriptionurl||info.url||"").replace(/[<>\u0000-\u001f]/g,"");
-  const img=await fetch(info.thumburl);if(!img.ok)return null;await fs.writeFile(dest,Buffer.from(await img.arrayBuffer()));
-  return {path:dest,credit:"Image: "+cleanMetadataText(page.title)+" — "+author+" — "+license+" — "+source};
+  const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","8");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
+  const r=await fetch(u,{headers:{"User-Agent":"YouTubeAutoAgent/1.0 (personal content automation)"} });if(!r.ok)return null;const j=await r.json();
+  for(const page of Object.values(j.query?.pages||{})){
+   const info=page?.imageinfo?.[0];if(!info?.thumburl)continue;
+   const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");
+   const permitted=/CC0|public domain|\\bCC BY(?:-SA)?\\b/i.test(license);
+   if(!permitted||/\\bNC\\b|\\bND\\b/i.test(license))continue;
+   const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");const source=String(info.descriptionurl||info.url||"").replace(/[<>\\u0000-\\u001f]/g,"");
+   const img=await fetch(info.thumburl);if(!img.ok)continue;await fs.writeFile(dest,Buffer.from(await img.arrayBuffer()));
+   return {path:dest,credit:"Image: "+cleanMetadataText(page.title)+" — "+author+" — "+license+" — "+source};
+  }
+  return null;
  }catch{return null;}
 }
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
  for(let i=0;i<scenes.length;i++){
-  const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".wav",image=stem+".jpg",caption=stem+".txt",video=stem+".mp4";
+  const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".jpg",caption=stem+".txt",video=stem+".mp4";
   const narration=safeText(scene.narration);if(!narration)continue;
-  await run("espeak",["-v",language==="tr"?"tr":"en-us","-s",language==="tr"?"158":"165","-w",audio,narration]);
-  let found=options.allowRemoteImages===false?null:await commonsImage(scene.visual_query||title,image);
-  if(!found){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
+  const voice=language==="tr"?"tr-TR-AhmetNeural":"en-US-GuyNeural";
+  await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio]);
+  let found=null;
+  if(options.allowRemoteImages!==false){
+   const queries=[scene.visual_query,title].filter(Boolean);
+   for(const query of queries){found=await commonsImage(query,image);if(found)break;}
+  }
+  if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
+  else if(!found)throw new Error("Sahne için lisanslı görsel bulunamadı; görüntüsüz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
   if(found)attributions.add(found.credit);
-  const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
+  const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\\s+/).slice(0,12);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\\n"));
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
   const motion="zoompan=z='min(zoom+0.00008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";const vf=scale+","+motion+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
   await run("ffmpeg",["-y","-loop","1","-i",image,"-i",audio,"-vf",vf,"-c:v","libx264","-tune","stillimage","-c:a","aac","-b:a","128k","-shortest","-pix_fmt","yuv420p","-r","30",video]);
@@ -81,10 +94,10 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  if(!parts.length)throw new Error("Video sahnesi oluşturulamadı");
  const list=path.join(work,aspect+"-concat.txt");await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("\n"));
  const output=path.join(work,aspect+".mp4");await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);let duration=await probeDuration(output);
- const minimum=aspect==="long"?480:45,maximum=aspect==="long"?720:180;
+ const minimum=aspect==="long"?300:45,maximum=aspect==="long"?540:180;
  let calibrated=false,finalFile=output;
  if(duration<minimum||duration>maximum){
-  const target=duration<minimum?(aspect==="long"?490:50):(aspect==="long"?710:170);
+  const target=duration<minimum?(aspect==="long"?420:50):(aspect==="long"?420:170);
   const filter=buildAtempoFilter(duration/target);
   const calibratedFile=path.join(work,aspect+"-calibrated.mp4");
   const videoFilters=duration<target?["-vf","tpad=stop_mode=clone:stop_duration="+(target-duration).toFixed(3)]:["-vf","setpts=PTS/"+(duration/target).toFixed(8)];
@@ -92,7 +105,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   await run("ffmpeg",["-y","-i",output,"-map","0:v:0","-map","0:a:0",...videoFilters,"-filter:a",filter,"-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",calibratedFile]);
   duration=await probeDuration(calibratedFile);finalFile=calibratedFile;calibrated=true;
  }
- assertDuration(duration,aspect==="long"?600:50,aspect==="long"?"Uzun video":"Shorts 1");
+ assertDuration(duration,aspect==="long"?420:50,aspect==="long"?"Uzun video":"Shorts 1");
  return {file:finalFile,duration,calibrated};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
