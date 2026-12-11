@@ -4,6 +4,7 @@ import os from "node:os";
 import { spawn } from "node:child_process";
 import { google } from "googleapis";
 import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
+import { splitScenesIntoParts } from "../lib/long-video-parts.js";
 import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata, fitYoutubeTitle } from "../lib/youtube-metadata.js";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
@@ -52,7 +53,7 @@ async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
 }
 
 const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
-function splitLongScenes(scenes){const valid=(Array.isArray(scenes)?scenes:[]).filter(x=>String(x?.narration||"").trim());const words=x=>String(x.narration||"").trim().split(/\s+/).filter(Boolean).length;const total=valid.reduce((n,x)=>n+words(x),0);if(total<=1800)return [valid];if(total>3600)throw new Error("Uzun içerik iki parçaya bölündüğünde bile 12 dakikayı aşabilir; güvenli yükleme yapılmadı.");let left=0,best=1,diff=Infinity;for(let i=1;i<valid.length;i++){left+=words(valid[i-1]);const d=Math.abs(total/2-left);if(d<diff){diff=d;best=i;}}const parts=[valid.slice(0,best),valid.slice(best)];if(parts.some(p=>p.length<5))throw new Error("İki bölümlü video için sahne dağılımı yetersiz; yükleme yapılmadı.");return parts;}
+
 async function commonsImage(query,dest){
  try{
   const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","1");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
@@ -150,7 +151,7 @@ async function main(){
    if(!completed)throw new Error("Uzun senaryo dört aşamada gerekli kelime sayısına ulaşamadı; YouTube yüklemesi yapılmadı.");
   }
   if(data.contentType==="long"){
-   const sceneParts=splitLongScenes(script.scenes||[]),longIds=[];
+   const sceneParts=splitScenesIntoParts(script.scenes||[]),longIds=[];
    for(let partIndex=0;partIndex<sceneParts.length;partIndex++){
     const partNumber=partIndex+1,partScript={...script,scenes:sceneParts[partIndex],title:sceneParts.length>1?`${script.title} | Bölüm ${partNumber}/${sceneParts.length}`:script.title,description:sceneParts.length>1?`${script.description||""}\n\nBu belgesel serisinin ${partNumber}. bölümüdür. ${partNumber===1?"Devamı: Bölüm 2.":"Önceki bölüm: Bölüm 1."}`:script.description};
     const partRender=await render(partScript.scenes,"long",job.language,partScript.title,attributions);assertDuration(partRender.duration,Number(targetDurationSeconds||600),"Uzun video Bölüm "+partNumber);
