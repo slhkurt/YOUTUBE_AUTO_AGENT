@@ -74,11 +74,11 @@ jobs:
             body: JSON.stringify({ jobId: "4c4351be-54d6-4d83-aecf-1f9469fba6b4" })
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 2 || data.privacyStatus !== "private") {
+          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 1 || data.privacyStatus !== "private") {
             console.error("Eski planlı videolar güvenle iptal edilemedi:", response.status, data.error || JSON.stringify(data));
             process.exit(1);
           }
-          console.log("Eski planlı video bölümleri iptal edildi ve gizlilik durumu doğrulandı (yalnızca otomasyonun iki eski parçası):", data.cancelledVideoIds.join(", "));
+          console.log("Eski planlı video bölümleri iptal edildi ve gizlilik durumu doğrulandı (yalnızca yarına kalan özel ikinci bölüm):", data.cancelledVideoIds.join(", "));
           NODE
       - name: Install video tools
         if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
