@@ -134,7 +134,7 @@ async function main(){
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
  const {job,script,accessToken,visibility,targetDurationSeconds}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
- const attributions=new Set();let uploadedLongId=null;const uploadedShortIds=[];
+ const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
   if(data.contentType==="long"){
    let completed=false;
@@ -156,7 +156,7 @@ async function main(){
     const partRender=await render(partScript.scenes,"long",job.language,partScript.title,attributions);assertDuration(partRender.duration,Number(targetDurationSeconds||600),"Uzun video Bölüm "+partNumber);
     const finalFile=path.join(work,"long-part-"+partNumber+".mp4");await fs.copyFile(partRender.file,finalFile);
     partScript.description=(partScript.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
-    const id=await uploadVideo(youtube,finalFile,partScript,"private",false);longIds.push(id);if(partIndex===0)uploadedLongId=id;
+    const id=await uploadVideo(youtube,finalFile,partScript,"private",false);longIds.push(id);uploadedLongIds.push(id);if(partIndex===0)uploadedLongId=id;
     if(partIndex===0){try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.jpg"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}}
    }
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoIds:longIds,shortVideoIds:[]})});
@@ -174,6 +174,6 @@ async function main(){
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
    console.log("Dört Shorts özel yüklendi; otomatik herkese açık yayın saatlerine planlandı:",ids.join(", "));
   }
- }catch(e){if(!uploadedLongId&&e.videoId)uploadedLongId=e.videoId;await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId,shortVideoIds:uploadedShortIds})}).catch(()=>{});throw e;}
+ }catch(e){if(!uploadedLongId&&e.videoId)uploadedLongId=e.videoId;await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId,longVideoIds:uploadedLongIds,shortVideoIds:uploadedShortIds})}).catch(()=>{});throw e;}
 }
 try{await main();}finally{await fs.rm(work,{recursive:true,force:true});}
