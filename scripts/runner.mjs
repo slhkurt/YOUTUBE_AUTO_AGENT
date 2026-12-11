@@ -4,7 +4,7 @@ import os from "node:os";
 import { spawn } from "node:child_process";
 import { google } from "googleapis";
 import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
-import { captionChunks } from "../lib/captions.js";
+import { captionChunks, cleanCaptionText } from "../lib/captions.js";
 import { splitScenesIntoParts } from "../lib/long-video-parts.js";
 import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata, fitYoutubeTitle } from "../lib/youtube-metadata.js";
 
@@ -151,7 +151,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[],usedImages=new Set();
  for(let i=0;i<scenes.length;i++){
   const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".png",video=stem+".mp4";
-  const narration=safeText(scene.narration);if(!narration)continue;
+  const narration=cleanCaptionText(safeText(scene.narration));if(!narration)continue;
   const voice=language==="tr"?"tr-TR-AhmetNeural":"en-US-GuyNeural";
   await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio]);
   let found=null;
