@@ -61,9 +61,9 @@ async function commonsImage(query,dest){
   for(const page of Object.values(j.query?.pages||{})){
    const info=page?.imageinfo?.[0];if(!info?.thumburl)continue;
    const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");
-   const permitted=/CC0|public domain|\\bCC BY(?:-SA)?\\b/i.test(license);
-   if(!permitted||/\\bNC\\b|\\bND\\b/i.test(license))continue;
-   const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");const source=String(info.descriptionurl||info.url||"").replace(/[<>\\u0000-\\u001f]/g,"");
+   const permitted=/CC0|public domain|\bCC BY(?:-SA)?\b/i.test(license);
+   if(!permitted||/\bNC\b|\bND\b/i.test(license))continue;
+   const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");const source=String(info.descriptionurl||info.url||"").replace(/[<>\u0000-\u001f]/g,"");
    const img=await fetch(info.thumburl);if(!img.ok)continue;await fs.writeFile(dest,Buffer.from(await img.arrayBuffer()));
    return {path:dest,credit:"Image: "+cleanMetadataText(page.title)+" — "+author+" — "+license+" — "+source};
   }
@@ -85,7 +85,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   else if(!found)throw new Error("Sahne için lisanslı görsel bulunamadı; görüntüsüz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
   if(found)attributions.add(found.credit);
-  const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\\s+/).slice(0,12);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\\n"));
+  const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/).slice(0,12);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
   const motion="zoompan=z='min(zoom+0.00008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";const vf=scale+","+motion+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
   await run("ffmpeg",["-y","-loop","1","-i",image,"-i",audio,"-vf",vf,"-c:v","libx264","-tune","stillimage","-c:a","aac","-b:a","128k","-shortest","-pix_fmt","yuv420p","-r","30",video]);
