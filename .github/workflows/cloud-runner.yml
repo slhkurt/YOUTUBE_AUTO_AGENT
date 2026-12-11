@@ -11,10 +11,10 @@ on:
         type: boolean
         default: false
       run_worker:
-        description: "Gerçek video üretim/yükleme işçisini çalıştır (herkese açık yayımlar)"
+        description: "Gerçek videoları üretip özel yükle ve onaysız otomatik yayın takvimine al"
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
