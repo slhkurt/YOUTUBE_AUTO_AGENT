@@ -14,6 +14,7 @@ const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/j
 const font=process.env.FONT_PATH||(process.platform==="android"?"/system/fonts/Roboto-Bold.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf");
 let geminiApiKey="";
 let geminiImageModel="gemini-3.1-flash-lite-image";
+let geminiImageGenerationEnabled=false;
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
 const capture=(cmd,args)=>new Promise((resolve,reject)=>{let out="",err="";const p=spawn(cmd,args);p.stdout.on("data",x=>out+=x);p.stderr.on("data",x=>err+=x);p.on("error",reject);p.on("close",c=>c===0?resolve(out.trim()):reject(new Error(err||cmd+" exited "+c)));});
@@ -80,18 +81,110 @@ async function generateAiImage(scene,title,aspect,dest){
  return {path:dest,credit:"AI-generated illustrative image (Gemini); not an archival photograph"};
 }
 
+const commonsImageCache=new Map();
+async function commonsImage(query,dest){
+ const key=String(query||"").trim().toLowerCase();if(!key)return null;
+ let candidate=commonsImageCache.get(key);
+ if(candidate===undefined){
+  candidate=null;
+  try{
+   const u=new URL("https://commons.wikimedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("generator","search");u.searchParams.set("gsrsearch","filetype:bitmap "+query);u.searchParams.set("gsrnamespace","6");u.searchParams.set("gsrlimit","8");u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|extmetadata");u.searchParams.set("iiurlwidth","1280");u.searchParams.set("format","json");
+   const r=await fetch(u,{headers:{"User-Agent":"YouTubeAutoAgent/1.0 (personal content automation)"},signal:AbortSignal.timeout(10000)});
+   if(r.ok){
+    const j=await r.json();
+    for(const page of Object.values(j.query?.pages||{})){
+     const info=page?.imageinfo?.[0];if(!info?.thumburl)continue;
+     const license=cleanMetadataText(info.extmetadata?.LicenseShortName?.value||"License not specified");
+     const permitted=/CC0|public domain|\bCC BY(?:-SA)?\b/i.test(license);
+     if(!permitted||/\bNC\b|\bND\b/i.test(license))continue;
+     const author=cleanMetadataText(info.extmetadata?.Artist?.value||"Author not listed");
+     const source=String(info.descriptionurl||info.url||"").replace(/[<>\\u0000-\\u001f]/g,"");
+     candidate={url:info.thumburl,credit:"Image: "+cleanMetadataText(page.title)+" — "+author+" — "+license+" — "+source};
+     break;
+    }
+   }
+  }catch{}
+  commonsImageCache.set(key,candidate);
+ }
+ if(!candidate)return null;
+ try{
+  const img=await fetch(candidate.url,{signal:AbortSignal.timeout(15000)});
+  if(!img.ok)return null;
+  const bytes=Buffer.from(await img.arrayBuffer());
+  if(bytes.length<2048||bytes.length>20*1024*1024)return null;
+  await fs.writeFile(dest,bytes);
+  return {path:dest,credit:candidate.credit};
+ }catch{return null;}
+}
+const nasaImageCache=new Map();
+const topicImageCache=new Map();
+async function nasaImage(query,dest){
+ const key=String(query||"").trim().toLowerCase();
+ if(!key)return null;
+ let candidate=nasaImageCache.get(key);
+ if(candidate===undefined){
+  candidate=null;
+  try{
+   const search=new URL("https://images-api.nasa.gov/search");
+   search.searchParams.set("q",query);search.searchParams.set("media_type","image");search.searchParams.set("page_size","8");
+   const response=await fetch(search,{signal:AbortSignal.timeout(12000)});
+   if(response.ok){
+    const payload=await response.json();
+    for(const item of payload.collection?.items||[]){
+     const meta=item.data?.[0]||{},center=String(meta.center||"");
+     if(!/^(NASA|JPL|JSC|KSC|GSFC|MSFC|ARC|GRC|LaRC|AFRC|SSC|HQ)$/i.test(center))continue;
+     const description=String(meta.description||"")+" "+String(meta.title||"");
+     if(/©|copyright|all rights reserved|used with permission|not for publication|third.party/i.test(description))continue;
+     if(!item.href)continue;
+     const assetsResponse=await fetch(item.href,{signal:AbortSignal.timeout(12000)});
+     if(!assetsResponse.ok)continue;
+     const assets=await assetsResponse.json();
+     const urls=Array.isArray(assets)?assets:[];
+     const imageUrls=urls.filter(url=>typeof url==="string"&&/^https:\/\//i.test(url)&&/\.(?:jpe?g|png)$/i.test(new URL(url).pathname)&&!/(?:thumb|small|medium|large)/i.test(new URL(url).pathname));
+     const chosen=imageUrls[0]||urls.find(url=>typeof url==="string"&&/\.(?:jpe?g|png)(?:\?|$)/i.test(url));
+     if(!chosen)continue;
+     const id=String(meta.nasa_id||"").replace(/[^A-Za-z0-9_-]/g,"");
+     candidate={url:chosen,credit:"NASA Image and Video Library — "+cleanMetadataText(meta.photographer||meta.secondary_creator||center)+" — public domain unless otherwise noted — https://images.nasa.gov/details/"+id};
+     break;
+    }
+   }
+  }catch{}
+  nasaImageCache.set(key,candidate);
+ }
+ if(!candidate)return null;
+ try{
+  const response=await fetch(candidate.url,{signal:AbortSignal.timeout(20000)});
+  if(!response.ok)return null;
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<2048||bytes.length>20*1024*1024)return null;
+  await fs.writeFile(dest,bytes);
+  return {path:dest,credit:candidate.credit};
+ }catch{return null;}
+}
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
+ const topicKey=String(title||"").replace(/\\s+\\|\\s+Bölüm\\s+\\d+\\/\\d+$/i,"").trim().toLocaleLowerCase();
+ let topicFallback=topicImageCache.get(topicKey)||null;
  for(let i=0;i<scenes.length;i++){
   const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".png",caption=stem+".txt",video=stem+".mp4";
   const narration=safeText(scene.narration);if(!narration)continue;
   const voice=language==="tr"?"tr-TR-AhmetNeural":"en-US-GuyNeural";
   await run(process.platform==="android"?"python":"python3",["-m","edge_tts","--voice",voice,"--text",narration,"--write-media",audio]);
   let found=null;
-  if(options.allowRemoteImages!==false){console.log("AI görsel üretiliyor:",i+1,"/",scenes.length,"—",String(scene.visual_query||title).slice(0,100));found=await generateAiImage(scene,title,aspect,image);console.log("AI görsel hazır:",i+1,"—",Math.round((await fs.stat(image)).size/1024),"KB");}
+  if(options.allowRemoteImages!==false){
+   if(geminiImageGenerationEnabled){console.log("AI görsel üretiliyor:",i+1,"/",scenes.length,"—",String(scene.visual_query||title).slice(0,100));found=await generateAiImage(scene,title,aspect,image);console.log("AI görsel hazır:",i+1,"—",Math.round((await fs.stat(image)).size/1024),"KB");}
+   else{
+    const visual=String(scene.visual_query||"").trim(),compact=visual.replace(/[^\\p{L}\\p{N}\\s-]/gu," ").split(/\\s+/).filter(word=>word.length>2).slice(0,5).join(" ");
+    const voyagerAliases=/voyager\\s*1/i.test(visual+" "+title)?["Voyager 1 spacecraft","Voyager spacecraft NASA","Voyager 1 NASA"]:[];
+    const queries=[visual,compact,visual.split(/[,.]/)[0],...voyagerAliases,title].filter((value,index,array)=>value&&array.indexOf(value)===index);
+    for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found)break;}
+    if(!found&&topicFallback){await fs.copyFile(topicFallback.path,image);found={path:image,credit:topicFallback.credit};}
+    if(!found)throw new Error("AI görsel üretimi ücret onayı bekliyor; lisanslı arşiv yedeği de bulunamadı: "+String(scene.visual_query||title).slice(0,120));
+   }
+  }
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   else if(!found)throw new Error("Sahne için yapay zekâ görseli oluşturulamadı; görselsiz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
-  if(found)attributions.add(found.credit);
+  if(found){attributions.add(found.credit);if(!topicFallback){topicFallback={path:image,credit:found.credit};topicImageCache.set(topicKey,topicFallback);}}
   const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/).slice(0,12);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
   const motion="zoompan=z='min(zoom+0.00008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";const vf=scale+","+motion+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
@@ -154,7 +247,7 @@ async function main(){
  const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
  const data=await r.json();if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error(data.error||"Hazırlık isteği başarısız");}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
- const {job,script,accessToken,visibility,targetDurationSeconds,geminiApiKey:apiKey,geminiImageModel:apiImageModel}=data;geminiApiKey=String(apiKey||"");geminiImageModel=String(apiImageModel||"gemini-3.1-flash-lite-image");if(!job?.id||!accessToken||!script||!geminiApiKey)throw new Error("Sunucu üretim veya Gemini görsel verisini eksik döndürdü");script.language=job.language;
+ const {job,script,accessToken,visibility,targetDurationSeconds,geminiApiKey:apiKey,geminiImageModel:apiImageModel,geminiImageGenerationEnabled:imageGenerationEnabled}=data;geminiApiKey=String(apiKey||"");geminiImageModel=String(apiImageModel||"gemini-3.1-flash-lite-image");geminiImageGenerationEnabled=imageGenerationEnabled===true;if(!job?.id||!accessToken||!script||!geminiApiKey)throw new Error("Sunucu üretim veya Gemini görsel verisini eksik döndürdü");console.log(geminiImageGenerationEnabled?"Sahne görselleri Gemini ile üretilecek.":"Ücretli AI görsel modu kapalı; lisanslı arşiv görselleri kullanılacak.");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
