@@ -71,6 +71,7 @@ async function commonsImage(query,dest){
  }catch{return null;}
 }
 const nasaImageCache=new Map();
+const topicImageCache=new Map();
 async function nasaImage(query,dest){
  const key=String(query||"").trim().toLowerCase();
  if(!key)return null;
@@ -116,6 +117,8 @@ async function nasaImage(query,dest){
 }
 async function render(scenes,aspect,language,title,attributions,options={}){
  const parts=[];
+ const topicKey=String(title||"").replace(/\\s+\\|\\s+Bölüm\\s+\\d+\\/\\d+$/i,"").trim().toLocaleLowerCase();
+ let topicFallback=topicImageCache.get(topicKey)||null;
  for(let i=0;i<scenes.length;i++){
   const scene=scenes[i],stem=path.join(work,aspect+"-"+i),audio=stem+".mp3",image=stem+".jpg",caption=stem+".txt",video=stem+".mp4";
   const narration=safeText(scene.narration);if(!narration)continue;
@@ -128,9 +131,10 @@ async function render(scenes,aspect,language,title,attributions,options={}){
    const queries=[visual,compact,visual.split(/[,.]/)[0],title].filter((value,index,array)=>value&&array.indexOf(value)===index);
    for(const query of queries){found=await commonsImage(query,image);if(!found)found=await nasaImage(query,image);if(found){console.log("Görsel kaynağı bulundu:",query.slice(0,100),found.credit.startsWith("NASA")?"NASA":"Wikimedia Commons");break;}}
   }
+  if(!found&&options.allowRemoteImages!==false&&topicFallback){await fs.copyFile(topicFallback.path,image);found={path:image,credit:topicFallback.credit};console.warn("Sahneye özel görsel bulunamadı; konuya ait lisanslı arşiv görseli kullanılıyor:",String(scene.visual_query||title).slice(0,100));}
   if(!found&&options.allowRemoteImages===false){await run("ffmpeg",["-y","-f","lavfi","-i",aspect==="short"?"color=c=#172235:s=720x1280":"color=c=#172235:s=1280x720","-frames:v","1",image]);}
   else if(!found)throw new Error("Sahne için lisanslı görsel bulunamadı; görüntüsüz video yüklenmeyecek: "+String(scene.visual_query||title).slice(0,120));
-  if(found)attributions.add(found.credit);
+  if(found){attributions.add(found.credit);if(!topicFallback){topicFallback={path:image,credit:found.credit};topicImageCache.set(topicKey,topicFallback);}}
   const words=narration.replaceAll(":"," ").replaceAll("%"," ").split(/\s+/).slice(0,12);const wrapped=[];let line="";for(const word of words){if((line+" "+word).trim().length>40){wrapped.push(line);line=word;}else{line=(line+" "+word).trim();}}if(line)wrapped.push(line);await fs.writeFile(caption,wrapped.join("\n"));
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
   const motion="zoompan=z='min(zoom+0.00008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="+(aspect==="short"?"720x1280":"1280x720")+":fps=30";const vf=scale+","+motion+",drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize="+(aspect==="short"?"32":"38")+":line_spacing=10:box=1:boxcolor=black@0.58:boxborderw=18:x=(w-text_w)/2:y=h-text_h-65";
