@@ -53,15 +53,12 @@ async function waitForYoutubeProcessing(youtube,videoId,timeoutMs=20*60*1000){
  const error=new Error("YouTube yükleme/işleme doğrulaması 20 dakika içinde tamamlanmadı; son durum: "+lastState+"; video: "+videoId);error.videoId=videoId;throw error;
 }
 
-const safeText=s=>String(s||"").replace(/[\r
-]+/g," ").trim().slice(0,420);
+const safeText=s=>String(s||"").replace(/[\r\n]+/g," ").trim().slice(0,420);
 function parseSrtCaptionCues(source,maxWords=7){
  const parseTime=value=>{const match=value.trim().match(/^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})$/);return match?Number(match[1])*3600+Number(match[2])*60+Number(match[3])+Number(match[4])/1000:NaN;};
  const words=[];
- for(const block of String(source||"").replace(/^\uFEFF/,"").replace(/\r/g,"").split(/
-{2,}/)){
-  const lines=block.split("
-"),index=lines.findIndex(line=>line.includes("-->"));
+ for(const block of String(source||"").replace(/^\uFEFF/,"").replace(/\r/g,"").split(/\n{2,}/)){
+  const lines=block.split("\n"),index=lines.findIndex(line=>line.includes("-->"));
   if(index<0)continue;
   const [startText,endText]=lines[index].split("-->").map(x=>x.trim().split(/\s+/)[0]);
   const start=parseTime(startText),end=parseTime(endText),text=cleanCaptionText(lines.slice(index+1).join(" "));
@@ -215,10 +212,7 @@ async function createFreeIllustration(scene,title,aspect,index,dest){
   for(let n=0;n<8;n++)line(random()*width,random()*height,random()*width,random()*height,[91,94,151],1);
  }
  const ppm=dest+".ppm";
- await fs.writeFile(ppm,Buffer.concat([Buffer.from("P6
-"+width+" "+height+"
-255
-"),pixels]));
+ await fs.writeFile(ppm,Buffer.concat([Buffer.from("P6\n"+width+" "+height+"\n255\n"),pixels]));
  await run("ffmpeg",["-y","-i",ppm,dest]);
  await fs.rm(ppm,{force:true});
  return {path:dest,credit:"Original zero-cost procedural illustration created for this scene; not an archival photograph."};
@@ -257,8 +251,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
     else currentLine=(currentLine+" "+word).trim();
    }
    if(currentLine)wrapped.push(currentLine);
-   await fs.writeFile(captionFile,wrapped.join("
-"),"utf8");
+   await fs.writeFile(captionFile,wrapped.join("\n"),"utf8");
    captionFilters.push("drawtext=fontfile="+font+":textfile="+captionFile+":expansion=none:fontcolor=white:fontsize="+(aspect==="short"?"29":"35")+":line_spacing=8:box=1:boxcolor=black@0.62:boxborderw=14:x=(w-text_w)/2:y=h-text_h-"+(aspect==="short"?"145":"70")+":fix_bounds=1:enable='between(t\,"+start.toFixed(3)+"\,"+end.toFixed(3)+")'");
   }
   const scale=aspect==="short"?"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280":"scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
@@ -270,8 +263,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  }
  if(!parts.length)throw new Error("Video sahnesi oluşturulamadı");
  const list=path.join(work,aspect+"-concat.txt");
- await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("
-"));
+ await fs.writeFile(list,parts.map(p=>"file '"+p.replace(/'/g,"'\\''")+"'").join("\n"));
  const output=path.join(work,aspect+".mp4");
  await run("ffmpeg",["-y","-f","concat","-safe","0","-i",list,"-c","copy",output]);
  let duration=await probeDuration(output);
@@ -291,8 +283,7 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  return {file:musicFile,duration,calibrated};
 }
 async function uploadVideo(youtube,file,script,privacy,short=false){
- const rawTitle=String(short?(script.short_title||script.title):script.title||"").replace(/[\r
-]+/g," ").replace(/\s+#Shorts$/i,"").trim();const fittedTitle=fitYoutubeTitle(rawTitle,short?91:100);const title=short?(fittedTitle+" #Shorts").slice(0,100):fittedTitle;
+ const rawTitle=String(short?(script.short_title||script.title):script.title||"").replace(/[\r\n]+/g," ").replace(/\s+#Shorts$/i,"").trim();const fittedTitle=fitYoutubeTitle(rawTitle,short?91:100);const title=short?(fittedTitle+" #Shorts").slice(0,100):fittedTitle;
  const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
  const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>cleanMetadataText(x)).filter(Boolean))].slice(0,15);const metadataIssues=validateYoutubeMetadata({title,description,tags},{language:script.language||"tr",short});if(metadataIssues.length)throw new Error("Yükleme öncesi SEO metadata kalite kontrolü başarısız: "+metadataIssues.join("; "));
  const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
@@ -353,16 +344,10 @@ async function main(){
    const targetMinutes=Number(targetDurationSeconds||420)/60;
    const sceneParts=splitScenesIntoParts(script.scenes||[],{splitThresholdWords:Math.ceil(targetMinutes*145*1.2),maximumWords:Math.ceil(targetMinutes*145*2.5),minimumScenesPerPart:5}),longIds=[];
    for(let partIndex=0;partIndex<sceneParts.length;partIndex++){
-    const partNumber=partIndex+1,partScript={...script,scenes:sceneParts[partIndex],title:sceneParts.length>1?`${script.title} | Bölüm ${partNumber}/${sceneParts.length}`:script.title,description:sceneParts.length>1?`${script.description||""}
-
-Bu belgesel serisinin ${partNumber}. bölümüdür. ${partNumber===1?"Devamı: Bölüm 2.":"Önceki bölüm: Bölüm 1."}`:script.description};
+    const partNumber=partIndex+1,partScript={...script,scenes:sceneParts[partIndex],title:sceneParts.length>1?`${script.title} | Bölüm ${partNumber}/${sceneParts.length}`:script.title,description:sceneParts.length>1?`${script.description||""}\n\nBu belgesel serisinin ${partNumber}. bölümüdür. ${partNumber===1?"Devamı: Bölüm 2.":"Önceki bölüm: Bölüm 1."}`:script.description};
     const partRender=await render(partScript.scenes,"long",job.language,partScript.title,attributions);assertDuration(partRender.duration,Number(targetDurationSeconds||600),"Uzun video Bölüm "+partNumber);
     const finalFile=path.join(work,"long-part-"+partNumber+".mp4");await fs.copyFile(partRender.file,finalFile);
-    partScript.description=(partScript.description||"")+"
-
-Image attributions:
-"+[...attributions].join("
-");
+    partScript.description=(partScript.description||"")+"\n\nImage attributions:\n"+[...attributions].join("\n");
     const id=await uploadVideo(youtube,finalFile,partScript,"private",false);longIds.push(id);uploadedLongIds.push(id);if(partIndex===0)uploadedLongId=id;
     if(partIndex===0){try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.png"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}}
    }
@@ -375,11 +360,7 @@ Image attributions:
    for(let i=0;i<items.length;i++){
     const item=items[i],shortPayload={...script,title:item.title,description:item.description,short_title:item.title,short_description:item.description,tags:item.tags||script.tags||[]},shortAttributions=new Set();
     const shortRender=await render(item.scenes||[],"short",job.language,item.title,shortAttributions);assertDuration(shortRender.duration,Number(targetDurationSeconds||45),"Shorts "+(i+1));
-    if(shortAttributions.size)shortPayload.description=(shortPayload.description||"")+"
-
-Görsel kaynakları:
-"+[...shortAttributions].join("
-");const id=await uploadVideo(youtube,shortRender.file,shortPayload,"private",true);ids.push(id);uploadedShortIds.push(id);
+    if(shortAttributions.size)shortPayload.description=(shortPayload.description||"")+"\n\nGörsel kaynakları:\n"+[...shortAttributions].join("\n");const id=await uploadVideo(youtube,shortRender.file,shortPayload,"private",true);ids.push(id);uploadedShortIds.push(id);
    }
    const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
