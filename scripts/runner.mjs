@@ -4,6 +4,7 @@ import os from "node:os";
 import { spawn } from "node:child_process";
 import { google } from "googleapis";
 import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
+import { captionChunks } from "../lib/captions.js";
 import { splitScenesIntoParts } from "../lib/long-video-parts.js";
 import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata, fitYoutubeTitle } from "../lib/youtube-metadata.js";
 
@@ -57,6 +58,7 @@ const commonsImageCache=new Map();
 async function commonsImage(query,dest,usedImages=new Set()){
  const key=String(query||"").trim().toLowerCase();if(!key)return null;
  let candidate=commonsImageCache.get(key);
+ if(candidate&&usedImages.has(candidate.url)){commonsImageCache.delete(key);candidate=undefined;}
  if(candidate===undefined){
   candidate=null;
   try{
@@ -94,6 +96,7 @@ async function nasaImage(query,dest,usedImages=new Set()){
  const key=String(query||"").trim().toLowerCase();
  if(!key)return null;
  let candidate=nasaImageCache.get(key);
+ if(candidate&&usedImages.has(candidate.url)){nasaImageCache.delete(key);candidate=undefined;}
  if(candidate===undefined){
   candidate=null;
   try{
@@ -133,22 +136,6 @@ async function nasaImage(query,dest,usedImages=new Set()){
   usedImages.add(candidate.url);
   return {path:dest,credit:candidate.credit};
  }catch{return null;}
-}
-function cleanCaptionText(value){
- let text=String(value??"").normalize("NFC");
- const fixes=[["Ã§","ç"],["Ã‡","Ç"],["Ä±","ı"],["Ä°","İ"],["ÄŸ","ğ"],["Äž","Ğ"],["ÅŸ","ş"],["Åž","Ş"],["Ã¼","ü"],["Ãœ","Ü"],["Ã¶","ö"],["Ã–","Ö"],["â€™","’"],["â€œ","“"],["â€","”"],["â€“","–"],["â€”","—"],["Â "," "],["ï¿½",""]];
- for(const [bad,good] of fixes)text=text.split(bad).join(good);
- return text.replace(/[\u200B-\u200F\uFEFF\uFFFD]/g,"").replace(/[\u0000-\u001F\u007F]/g," ").replace(/[^\p{L}\p{N}\s.,!?;:'"“”‘’()–—-]/gu," ").replace(/\s+/g," ").trim();
-}
-function captionChunks(value,maxWords=7){
- const words=cleanCaptionText(value).split(/\s+/).filter(Boolean),chunks=[];let current=[];
- for(const word of words){
-  current.push(word);
-  if(current.length>=maxWords&&/[.!?…;:]$/.test(word)){chunks.push(current.join(" "));current=[];}
-  else if(current.length>=maxWords){chunks.push(current.join(" "));current=[];}
- }
- if(current.length)chunks.push(current.join(" "));
- return chunks;
 }
 async function addBackgroundMusic(input,duration,title,aspect){
  const music=path.join(work,aspect+"-ambient-score.mp3"),mixed=path.join(work,aspect+"-with-music.mp4");
