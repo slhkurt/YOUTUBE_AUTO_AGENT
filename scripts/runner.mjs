@@ -13,7 +13,7 @@ const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json",...(bypass?{"x-vercel-protection-bypass":bypass}:{})};
 const font=process.env.FONT_PATH||(process.platform==="android"?"/system/fonts/Roboto-Bold.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf");
 let geminiApiKey="";
-let geminiImageModel="gemini-2.5-flash-image";
+let geminiImageModel="gemini-3.1-flash-lite-image";
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
 const capture=(cmd,args)=>new Promise((resolve,reject)=>{let out="",err="";const p=spawn(cmd,args);p.stdout.on("data",x=>out+=x);p.stderr.on("data",x=>err+=x);p.on("error",reject);p.on("close",c=>c===0?resolve(out.trim()):reject(new Error(err||cmd+" exited "+c)));});
@@ -154,7 +154,7 @@ async function main(){
  const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:"{}"});
  const data=await r.json();if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error(data.error||"Hazırlık isteği başarısız");}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
- const {job,script,accessToken,visibility,targetDurationSeconds,geminiApiKey:apiKey,geminiImageModel:apiImageModel}=data;geminiApiKey=String(apiKey||"");geminiImageModel=String(apiImageModel||"gemini-2.5-flash-image");if(!job?.id||!accessToken||!script||!geminiApiKey)throw new Error("Sunucu üretim veya Gemini görsel verisini eksik döndürdü");script.language=job.language;
+ const {job,script,accessToken,visibility,targetDurationSeconds,geminiApiKey:apiKey,geminiImageModel:apiImageModel}=data;geminiApiKey=String(apiKey||"");geminiImageModel=String(apiImageModel||"gemini-3.1-flash-lite-image");if(!job?.id||!accessToken||!script||!geminiApiKey)throw new Error("Sunucu üretim veya Gemini görsel verisini eksik döndürdü");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
