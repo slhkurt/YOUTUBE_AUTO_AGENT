@@ -240,7 +240,7 @@ export default async function handler(req,res){
    if(se)throw se;if(!settings.enabled)return json(res,409,{ok:false,error:"Otomasyon panelden etkinleştirilmemiş"});
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"Önce YouTube kanalını bağlayın"});
    const date=today(),start=new Date(String(settings.schedule_start_date||date)+"T00:00:00Z"),todayUtc=new Date(date+"T00:00:00Z");
-   const cycleDay=Math.max(0,Math.floor((todayUtc-start)/86400000)),contentType=cycleDay%2===0?"long":"shorts";
+   const cycleDay=Math.max(0,Math.floor((todayUtc-start)/86400000));let contentType=cycleDay%2===0?"long":"shorts";
    const cycleIndex=Math.floor(cycleDay/2);
    const language=settings.language_mode==="alternating"?(cycleIndex%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
    const {data:existing}=await db.from("agent_automation_jobs").select("*").eq("job_date",date).eq("language",language).maybeSingle();
@@ -279,9 +279,22 @@ export default async function handler(req,res){
     const completed=await completeLongScript(script,topic,language,settings);script=completed.script;
    }else{
     const {data:source,error:sourceError}=await db.from("agent_automation_jobs").select("*").eq("content_type","long").eq("language",language).not("long_video_id","is",null).in("status",["awaiting_approval","scheduled","published"]).order("job_date",{ascending:false}).limit(1).maybeSingle();
-    if(sourceError)throw sourceError;if(!source)return json(res,409,{ok:false,error:"Shorts günü için önceki uzun video bulunamadı"});
-    sourceLongVideoId=source.long_video_id;topic=source.topic;
-    script=await generateShorts(topic,language,settings,source.script_json,sourceLongVideoId);
+    if(sourceError)throw sourceError;
+    if(!source){
+     console.warn("Önceki uzun video bulunamadı; günlük içerik döngüsü kilitlenmesin diye bugün uzun video üretimine geçiliyor.");
+     contentType="long";
+     const {data:recentTopics}=await db.from("agent_automation_jobs").select("topic").eq("language",language).gte("job_date",new Date(Date.now()-30*86400000).toISOString().slice(0,10)).limit(30);
+     const recentSet=new Set((recentTopics||[]).map(x=>String(x.topic||"").trim().toLocaleLowerCase(language==="tr"?"tr":"en")));
+     const freshTrend=trends.find(x=>x.title&&!recentSet.has(String(x.title).trim().toLocaleLowerCase(language==="tr"?"tr":"en")));
+     const evergreenTopics={"Bilim ve uzay":language==="en"?"How black holes reshape our understanding of time":"Kara delikler zaman anlayışımızı nasıl değiştiriyor?","Science and space":"How black holes reshape our understanding of time","Yapay zekâ ve teknoloji":language==="en"?"How artificial intelligence learns and where it fails":"Yapay zekâ nasıl öğreniyor ve nerede yanılıyor?","Tarih ve gizem":language==="en"?"How lost ancient cities are rediscovered":"Kayıp antik şehirler nasıl yeniden keşfediliyor?","Psikoloji ve şaşırtıcı bilgiler":language==="en"?"Why human memory changes every time we recall it":"İnsan hafızası her hatırlayışta neden değişiyor?"};
+     topic=freshTrend?.title||evergreenTopics[pillar]||(language==="en"?"A clear explainer about "+pillar:pillar+" hakkında kaynaklara dayalı açıklayıcı bir dosya");
+     let channelAnalytics=[];try{channelAnalytics=await getChannelAnalytics(connection);}catch(e){channelAnalytics=[{note:"Kanal analitiği bu üretimde alınamadı",reason:String(e.message||e).slice(0,120)}];}
+     script=await generateScript(topic,language,contentSettings,trends,channelAnalytics);
+     const completed=await completeLongScript(script,topic,language,settings);script=completed.script;
+    }else{
+     sourceLongVideoId=source.long_video_id;topic=source.topic;
+     script=await generateShorts(topic,language,settings,source.script_json,sourceLongVideoId);
+    }
    }
    const publishSchedule=buildTurkeySchedule(date);const job={job_date:date,language,topic:script.topic||topic,content_type:contentType,source_long_video_id:sourceLongVideoId,cycle_day:cycleDay,status:"rendering",script_json:script,scheduled_publish_at:contentType==="long"?publishSchedule.long:null,short_scheduled_publish_at:contentType==="shorts"?publishSchedule.shorts:[],updated_at:new Date().toISOString()};
    const {data:saved,error:je}=await db.from("agent_automation_jobs").insert(job).select("id,job_date,language,topic,status,content_type,source_long_video_id,cycle_day").single();
