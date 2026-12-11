@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: youtube-auto-agent-cloud-worker
+  group: youtube-auto-agent-cloud-worker-v2
   cancel-in-progress: false
 
 jobs:
