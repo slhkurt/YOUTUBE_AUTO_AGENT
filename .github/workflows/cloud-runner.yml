@@ -75,11 +75,18 @@ jobs:
       - name: Install application dependencies
         if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
         run: npm install --omit=dev
-      - name: Verify natural Turkish neural narration
+      - name: Verify code and caption regression tests
         if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
         run: |
-          python3 -m edge_tts --voice tr-TR-AhmetNeural --text "Merhaba, bu video için doğal Türkçe seslendirme kalite kontrolü yapılıyor." --write-media "$RUNNER_TEMP/yaa-tts-smoke.mp3"
+          npm run check
+          npm test
+      - name: Verify natural Turkish neural narration and timed subtitles
+        if: github.event_name == 'workflow_dispatch' || steps.automation.outputs.enabled == 'true'
+        run: |
+          python3 -m edge_tts --voice tr-TR-AhmetNeural --text "Merhaba, bu video için doğal Türkçe seslendirme ve zaman kodlu altyazı kalite kontrolü yapılıyor." --write-media "$RUNNER_TEMP/yaa-tts-smoke.mp3" --write-subtitles "$RUNNER_TEMP/yaa-tts-smoke.srt"
           test -s "$RUNNER_TEMP/yaa-tts-smoke.mp3"
+          test -s "$RUNNER_TEMP/yaa-tts-smoke.srt"
+          grep -q -- '-->' "$RUNNER_TEMP/yaa-tts-smoke.srt"
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/yaa-tts-smoke.mp3"
       - name: Safe render smoke test (manual runs only)
         if: github.event_name == 'workflow_dispatch'
