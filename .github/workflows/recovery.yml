@@ -100,7 +100,26 @@ jobs:
             for (const job of failed) {
               const logResponse = await fetch(base + "/actions/jobs/" + job.id + "/logs", { headers });
               if (!logResponse.ok) continue;
-              const logs = await logResponse.text();
+              const archive = Buffer.from(await logResponse.arrayBuffer());
+              if (archive.length < 4) continue;
+              const fs = await import("node:fs/promises");
+              const os = await import("node:os");
+              const path = await import("node:path");
+              const { execFileSync } = await import("node:child_process");
+              const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "craftoria-action-logs-"));
+              try {
+                const archivePath = path.join(tempDir, "job-logs.zip");
+                await fs.writeFile(archivePath, archive);
+                const logs = execFileSync("unzip", ["-p", archivePath], {
+                  encoding: "utf8",
+                  maxBuffer: 40 * 1024 * 1024
+                });
+                if (transient.test(logs)) { shouldRetry = true; break; }
+              } catch (error) {
+                console.warn("Workflow log arşivi okunamadı; watchdog yeniden denemeyi sürdürecek:", String(error?.message || error).slice(0, 180));
+              } finally {
+                await fs.rm(tempDir, { recursive: true, force: true });
+              }
               if (transient.test(logs)) { shouldRetry = true; break; }
             }
             if (!shouldRetry) continue;
