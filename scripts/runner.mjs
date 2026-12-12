@@ -371,7 +371,7 @@ async function craftoriaRenderSmoke(){
  console.log("Lisanslı kaynak doğrulandı:",footage.title,footage.license,footage.duration.toFixed(1),"s");
  const master=path.join(work,"craftoria-smoke-master.mp4");
  const masterCheck=await renderCraftoriaMaster(source,master,footage.focusMode);
- console.log("Ana video render testi:",masterCheck.duration.toFixed(1),"s; 720x1280; görüntü + doğal ses");
+ console.log("Ana video render testi:",masterCheck.duration.toFixed(1),"s;",masterCheck.width+"x"+masterCheck.height,"16:9 yatay; görüntü + doğal ses");
  const starts=[0,60,120,180];
  for(let i=0;i<4;i++){
   const output=path.join(work,"craftoria-smoke-short-"+(i+1)+".mp4");
