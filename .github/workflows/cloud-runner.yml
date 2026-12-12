@@ -76,11 +76,11 @@ jobs:
             body: JSON.stringify({ jobId: "7a467c53-9e78-4d14-b9f2-9a06476fe07a", forcePrivate: true })
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 4 || data.privacyStatus !== "private") {
+          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 4 || data.privacyStatus !== "unlisted") {
             console.error("Eski planlı Shorts videoları güvenle iptal edilemedi:", response.status, data.error || JSON.stringify(data));
             process.exit(1);
           }
-          console.log("Eski Voyager dönemi 4 Shorts iptal edildi; YouTube gizlilik durumu doğrulandı:", data.cancelledVideoIds.join(", "));
+          console.log("Eski Voyager dönemi 4 Shorts herkese açık yayından çıkarıldı ve liste dışı durumu doğrulandı:", data.cancelledVideoIds.join(", "));
           NODE
       - name: Collect free Kaggle research metadata
         if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
