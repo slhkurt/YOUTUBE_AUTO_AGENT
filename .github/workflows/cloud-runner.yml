@@ -107,7 +107,7 @@ jobs:
             const artifacts = await result.json();
             const match = (artifacts.artifacts || []).find(item => item.name === "craftoria-master-latest" && !item.expired);
             if (match) {
-              await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "run_id=" + run.id + "\\n"));
+              await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, `run_id=${run.id}\n`));
               console.log("Önceki ana video bulundu; run:", run.id);
               process.exit(0);
             }
