@@ -13,6 +13,23 @@ const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
 const secret=process.env.AUTOMATION_SECRET;
 const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json",...(bypass?{"x-vercel-protection-bypass":bypass}:{})};
+async function fetchWithRetry(url, options = {}, label = "API request") {
+ let lastError;
+ for (let attempt=1;attempt<=4;attempt++) {
+  try {
+   const response=await fetch(url,{...options,signal:options.signal||AbortSignal.timeout(55000)});
+   if(response.ok||![408,425,429,500,502,503,504].includes(response.status)||attempt===4)return response;
+   lastError=new Error(label+" HTTP "+response.status);
+  } catch(error) {
+   lastError=error;
+   if(attempt===4||!(/fetch failed|network|socket|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|timeout/i.test(String(error?.message||error))))throw error;
+  }
+  const delay=Math.min(20000,1500*2**(attempt-1));
+  console.warn(label+" geçici bağlantı hatası; "+delay+" ms sonra tekrar ("+attempt+"/4).");
+  await new Promise(resolve=>setTimeout(resolve,delay));
+ }
+ throw lastError;
+}
 const font=process.env.FONT_PATH||(process.platform==="android"?"/system/fonts/Roboto-Bold.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf");
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"yaa-"));
 const run=(cmd,args)=>new Promise((resolve,reject)=>{const p=spawn(cmd,args,{stdio:"inherit"});p.on("error",reject);p.on("close",c=>c===0?resolve():reject(new Error(cmd+" exited "+c)));});
@@ -373,7 +390,7 @@ async function runCraftoriaJob({youtube,job,script,contentType}){
    if(await fs.stat(thumb).then(()=>true).catch(()=>false)){try{await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(error){console.warn("YouTube custom thumbnail unavailable; uploaded video remains safe:",String(error.message||error).slice(0,160));}}
    const artifactPath=process.env.RUNNER_TEMP?path.join(process.env.RUNNER_TEMP,"craftoria-master.mp4"):path.join(os.tmpdir(),"craftoria-master.mp4");
    await fs.copyFile(master,artifactPath);
-   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:id,longVideoIds:[id],scriptJson:script})});
+   const done=await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:id,longVideoIds:[id],scriptJson:script})});
    const result=await done.json().catch(()=>({}));
    if(!done.ok)throw new Error(result.error||"CRAFTORIA ana video kaydı tamamlanamadı");
    console.log("CRAFTORIA ana video liste dışı yüklendi, işlendi ve onay kuyruğuna alındı:",id);
@@ -397,7 +414,7 @@ async function runCraftoriaJob({youtube,job,script,contentType}){
    ids.push(id);
    console.log("CRAFTORIA Shorts",i+1,"liste dışı yüklendi:",id);
   }
-  const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
+  const done=await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
   const result=await done.json().catch(()=>({}));
   if(!done.ok)throw new Error(result.error||"CRAFTORIA Shorts kayıtları tamamlanamadı");
   console.log("Dört CRAFTORIA Shorts liste dışı yüklendi ve kullanıcı onayına bırakıldı:",ids.join(", "));
@@ -417,13 +434,13 @@ async function main(){
  if(process.argv.includes("--craftoria-render-smoke")){await craftoriaRenderSmoke();return;}
  if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
  let r,responseText="",data={};
- for(let attempt=0;attempt<2;attempt++){
-  r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:JSON.stringify({}),signal:AbortSignal.timeout(55000)});
+ for(let attempt=0;attempt<4;attempt++){
+  r=await fetchWithRetry(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:JSON.stringify({}),signal:AbortSignal.timeout(55000)});
   responseText=await r.text();
   try{data=responseText?JSON.parse(responseText):{};}catch{data={};}
-  if(r.ok||![429,500,502,503,504].includes(r.status)||attempt===1)break;
-  console.warn("Hazırlık API geçici HTTP hatası:",r.status,"; güvenli tekrar deneniyor (",attempt+1,"/2).");
-  await new Promise(resolve=>setTimeout(resolve,4000));
+  if(r.ok||![429,500,502,503,504].includes(r.status)||attempt===3)break;
+  console.warn("Hazırlık API geçici HTTP hatası:",r.status,"; güvenli tekrar deneniyor (",attempt+1,"/4).");
+  await new Promise(resolve=>setTimeout(resolve,Math.min(20000,1500*2**attempt)));
  }
  if(responseText&&!Object.keys(data).length){throw new Error("Hazırlık API JSON yerine yanıt döndürdü (HTTP "+r.status+"): "+responseText.replace(/\\s+/g," ").slice(0,240));}
  if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error("Hazırlık API isteği başarısız (HTTP "+r.status+"): "+(data.error||"bilinmeyen sunucu hatası"));}
@@ -436,7 +453,7 @@ async function main(){
   if(data.contentType==="long"){
    let completed=false;
    for(let attempt=0;attempt<4;attempt++){
-    const response=await fetch(base+"/api/automation/complete-script",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id})});
+    const response=await fetchWithRetry(base+"/api/automation/complete-script",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id})});
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||"Uzun senaryo tamamlanamadı");
     if(result.script)Object.assign(script,result.script);
@@ -457,7 +474,7 @@ async function main(){
     const id=await uploadVideo(youtube,finalFile,partScript,"private",false);longIds.push(id);uploadedLongIds.push(id);if(partIndex===0)uploadedLongId=id;
     if(partIndex===0){try{const thumb=path.join(work,"thumbnail.jpg"),caption=path.join(work,"thumbnail.txt");await fs.writeFile(caption,String(script.thumbnail_text||script.title).replaceAll(":"," ").replaceAll("\\"," "));await run("ffmpeg",["-y","-i",path.join(work,"long-0.png"),"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+caption+":fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:boxborderw=24:x=(w-text_w)/2:y=h-text_h-60","-frames:v","1",thumb]);await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(e){console.warn("Özel kapak yüklenemedi:",e.message)}}
    }
-   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoIds:longIds,shortVideoIds:[]})});
+   const done=await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoIds:longIds,shortVideoIds:[]})});
    if(!done.ok)throw new Error("Uzun video bölümleri yüklendi ancak kayıt güncellenemedi");
    console.log("Uzun video bölümleri özel yüklendi; otomatik yayın takvimi oluşturuldu:",longIds.join(", "));
   }else{
@@ -468,10 +485,10 @@ async function main(){
     const shortRender=await render(item.scenes||[],"short",job.language,item.title,shortAttributions);assertDuration(shortRender.duration,Number(targetDurationSeconds||45),"Shorts "+(i+1));
     if(shortAttributions.size)shortPayload.description=(shortPayload.description||"")+"\n\nGörsel kaynakları:\n"+[...shortAttributions].join("\n");const id=await uploadVideo(youtube,shortRender.file,shortPayload,"private",true);ids.push(id);uploadedShortIds.push(id);
    }
-   const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
+   const done=await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
    if(!done.ok)throw new Error("Shorts videoları yüklendi ancak kayıt güncellenemedi");
    console.log("Dört Shorts özel yüklendi; otomatik herkese açık yayın saatlerine planlandı:",ids.join(", "));
   }
- }catch(e){if(!uploadedLongId&&e.videoId)uploadedLongId=e.videoId;const failedLongIds=[...uploadedLongIds,...(e.craftoriaLongIds||[])],failedShortIds=[...uploadedShortIds,...(e.craftoriaShortIds||[])];await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId||failedLongIds[0]||null,longVideoIds:failedLongIds,shortVideoIds:failedShortIds})}).catch(()=>{});throw e;}
+ }catch(e){if(!uploadedLongId&&e.videoId)uploadedLongId=e.videoId;const failedLongIds=[...uploadedLongIds,...(e.craftoriaLongIds||[])],failedShortIds=[...uploadedShortIds,...(e.craftoriaShortIds||[])];await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,error:e.message,longVideoId:uploadedLongId||failedLongIds[0]||null,longVideoIds:failedLongIds,shortVideoIds:failedShortIds})}).catch(()=>{});throw e;}
 }
 try{await main();}finally{await fs.rm(work,{recursive:true,force:true});}
