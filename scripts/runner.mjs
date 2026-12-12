@@ -430,10 +430,13 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
   for(let i=ids.length;i<4;i++){
    const item=items[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");
    await renderCraftoriaShort(source,file,starts[i]);
-   const payload={...script,title:item.title,description:(item.description||"")+"\n\nOpen-license footage attribution:\n"+(script.footage_attribution||script.footage_source_url||"Source footage is credited in the related main video."),short_title:item.title,short_description:item.description,tags:item.tags||script.tags||[]};
+   const relatedLongUrl=job.source_long_video_id?"https://www.youtube.com/watch?v="+encodeURIComponent(job.source_long_video_id):"";
+   const attribution="Open-license footage attribution:\n"+(script.footage_attribution||script.footage_source_url||"Source footage is credited in the related main video.");
+   const shortDescription=[item.description||"",relatedLongUrl?"Watch the full workshop video: "+relatedLongUrl:"",attribution].filter(Boolean).join("\n\n");
+   const payload={...script,title:item.title,description:shortDescription,short_title:item.title,short_description:shortDescription,tags:item.tags||script.tags||[]};
    const id=await uploadVideo(youtube,file,payload,"private",true,id=>checkpointUploadedVideo(job.id,id));
    ids.push(id);
-   console.log("CRAFTORIA Shorts",i+1,"liste dışı yüklendi:",id);
+   console.log("CRAFTORIA Shorts",i+1,"özel yüklendi; ana video bağlantısı ve lisans atfı eklendi:",id);
   }
   const done=await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
   const result=await done.json().catch(()=>({}));
