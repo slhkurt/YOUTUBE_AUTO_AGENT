@@ -29,5 +29,5 @@ jobs:
         run: npm run build
       - name: Install FFmpeg for CRAFTORIA source validation
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - name: Validate reusable workshop footage and natural audio
-        run: node scripts/runner.mjs --craftoria-source-smoke
+      - name: Render and validate the complete CRAFTORIA video cycle
+        run: node scripts/runner.mjs --craftoria-render-smoke
