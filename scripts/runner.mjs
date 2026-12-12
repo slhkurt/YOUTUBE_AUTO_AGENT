@@ -314,11 +314,10 @@ async function probeCraftVideo(file){
  const data=JSON.parse(raw),streams=data.streams||[];
  return {duration:Number(data.format?.duration||0),hasVideo:streams.some(stream=>stream.codec_type==="video"),hasAudio:streams.some(stream=>stream.codec_type==="audio")};
 }
-async function renderCraftoriaMaster(source,destination,focusMode){
- if(focusMode==="center-portrait")await run("ffmpeg",["-y","-i",source,"-t","300","-vf","crop=ih*0.5625:ih:(iw-ow)/2:0,scale=720:1280,setsar=1,fps=30,format=yuv420p","-af","aresample=48000,loudnorm=I=-18:TP=-2:LRA=11","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-t","300","-movflags","+faststart",destination]);
- else await run("ffmpeg",["-y","-i",source,"-t","300","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11[a]","-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-t","300","-movflags","+faststart",destination]);
+async function renderCraftoriaMaster(source,destination){
+ await run("ffmpeg",["-y","-i",source,"-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,tpad=stop_mode=clone:stop_duration=4,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4[a]","-map","[v]","-map","[a]","-t","240","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-movflags","+faststart",destination]);
  const check=await probeCraftVideo(destination);
- if(!check.hasVideo||!check.hasAudio||check.duration<299||check.duration>301)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: 5 dakika, görüntü ve doğal ses zorunlu");
+ if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: dört dakika, görüntü ve doğal ses zorunlu");
  return check;
 }
 async function renderCraftoriaShort(source,destination,start){
@@ -329,7 +328,7 @@ async function renderCraftoriaShort(source,destination,start){
 }
 async function craftoriaSourceSmoke(){
  const destination=path.join(work,"craftoria-source-smoke");
- const footage=await findCraftoriaFootage(["blacksmith forging steel workshop hands only no face","blacksmith forging knife natural workshop sound","forging metal hand tools close up"],destination,probeCraftVideo);
+ const footage=await findCraftoriaFootage(["blacksmith working iron forge hammer anvil natural sounds","traditional blacksmith workshop close-up tools no face","blacksmith forge bellows anvil natural workshop audio"],destination,probeCraftVideo);
  console.log("CRAFTORIA AÇIK LİSANSLI KAYNAK TESTİ BAŞARILI");
  console.log("Sağlayıcı:",footage.provider);
  console.log("Başlık:",footage.title);
@@ -369,10 +368,10 @@ async function runCraftoriaJob({youtube,job,script,contentType}){
  const source=process.env.CRAFTORIA_SOURCE_VIDEO_PATH||"";
  if(!source||!(await fs.stat(source).then(stat=>stat.isFile()).catch(()=>false)))throw new Error("Önceki CRAFTORIA ana video dosyası bulunamadı; dört Shorts üretilmedi ve yüklenmedi.");
  const sourceCheck=await probeCraftVideo(source);
- if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<299)throw new Error("Önceki CRAFTORIA ana video dosyası bozuk veya eksik; Shorts yüklemesi durduruldu.");
+ if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239)throw new Error("Önceki CRAFTORIA ana video dosyası bozuk veya eksik; Shorts yüklemesi durduruldu.");
  const items=script.short_videos||[];
  if(items.length!==4)throw new Error("CRAFTORIA Shorts paketi dört video içermiyor");
- const starts=[12,78,144,210],ids=[];
+ const starts=[0,60,120,180],ids=[];
  try{
   for(let i=0;i<4;i++){
    const item=items[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");
