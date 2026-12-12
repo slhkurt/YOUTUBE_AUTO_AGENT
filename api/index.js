@@ -170,6 +170,51 @@ When narration language is Turkish, proofread every spoken narration scene for s
  }
  throw new Error(lastMetadataIssues.length?"SEO metadata kalite kontrolü başarısız: "+lastMetadataIssues.join("; "):lastJsonError?"Gemini JSON çıktısı çözümlenemedi: "+lastJsonError:"Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
+
+async function generateCraftoriaBrief(topic,language,settings,trends,analytics){
+ const prompt=`Return ONLY valid JSON. Create a complete editorial package for CRAFTORIA, a silent no-face workshop craft channel.
+Brand promise: NO FACE. NO WORDS. JUST CRAFT. No presenter, no narration, no subtitles, no captions, no background music. The finished video must use only coherent real workshop footage with its original natural tool/material sounds.
+Project topic: ${topic}. Content pillar: ${settings.active_pillar||settings.content_pillars?.[0]||"workshop craft"}. Target audience: international DIY, woodworking, metalworking, restoration and satisfying craft viewers.
+Research signals are only topic hints, never copy titles or scripts: ${JSON.stringify(trends).slice(0,2500)}.
+Choose one feasible, visually satisfying project/process that can be represented by ONE continuous, consistent workshop recording. Do not combine unrelated crafts, different workbenches, different projects, or random stock scenes. Do not claim that CRAFTORIA personally made the project; describe it as a workshop process shown in the footage.
+Return this JSON schema:
+{"format":"craftoria-v1","topic":string,"title":string,"description":string,"tags":string[],"thumbnail_text":string,"project_summary":string,"footage_queries":string[],"visual_consistency":string,"short_videos":[{"title":string,"description":string,"tags":string[]} x4]}.
+Requirements:
+- Title: fluent, natural English, under 95 characters, specific project/process first, no emojis or clickbait.
+- Description: English first, then a concise Turkish paragraph; describe exactly what viewers see and hear, include a transparent note that footage is sourced from an open-license archive and credited below, and finish with 4-6 relevant hashtags. Do not say "we made this" or imply footage was recorded by CRAFTORIA.
+- Tags: 8-12 relevant English search phrases, no generic viral/fyp tags.
+- Thumbnail text: 2-4 short English words, high contrast and accurately tied to the project.
+- footage_queries: 4-6 distinct, concrete English search phrases that all refer to the SAME project, materials, tools and workbench. Prefer terms such as "woodworking hand plane restoration workshop video" or "blacksmith forging steel hook workshop video". No vague words like satisfying alone.
+- project_summary: explain the visible sequence and materials, not invented facts.
+- visual_consistency: state the exact same project, materials, tools and workbench must persist throughout.
+- short_videos: exactly 4 distinct clip titles/descriptions/tags, each describing a different moment from this SAME project. No narration, no subtitles, no background music.
+No unsupported claims, no copyrighted text, no celebrity names. Return JSON only.`;
+ const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
+ let lastError="";
+ for(const model of modelList){
+  try{
+   const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
+   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:3500}},),signal:AbortSignal.timeout(25000)});
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok){lastError=String(payload.error?.message||"Gemini HTTP "+response.status);continue;}
+   const parsed=parseGeminiJson(payload.candidates?.[0]?.content?.parts?.map(part=>part.text||"").join("")||"");
+   parsed.format="craftoria-v1";
+   parsed.title=fitYoutubeTitle(parsed.title,95);
+   if(!Array.isArray(parsed.footage_queries)||parsed.footage_queries.length<3)throw new Error("CRAFTORIA footage query set is incomplete");
+   if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4)throw new Error("CRAFTORIA must return exactly four Shorts metadata sets");
+   if(!parsed.project_summary||!parsed.visual_consistency)throw new Error("CRAFTORIA project consistency notes are missing");
+   for(const item of parsed.short_videos){
+    if(!item.title||!item.description||!Array.isArray(item.tags))throw new Error("A Shorts metadata set is incomplete");
+    item.title=fitYoutubeTitle(item.title,95);
+   }
+   const issues=validateYoutubeMetadata(parsed,{language:"en",short:false});
+   if(issues.length)throw new Error("CRAFTORIA metadata validation failed: "+issues.join("; "));
+   return parsed;
+  }catch(error){lastError=String(error.message||error).slice(0,300);console.warn("CRAFTORIA brief generation attempt failed:",model,lastError);}
+ }
+ throw new Error("CRAFTORIA project brief could not be generated: "+lastError);
+}
+
 function countSpokenWords(script){return countWords((script.scenes||[]).map(scene=>scene.narration||"").join(" "));}
 async function completeLongScript(script,topic,language,settings,maxAttempts=4){
  const minimumWords=Math.ceil(Number(settings.long_video_minutes||7)*140);
