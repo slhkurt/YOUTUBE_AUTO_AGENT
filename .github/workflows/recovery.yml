@@ -1,0 +1,62 @@
+name: Recover transient cloud worker failures
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: youtube-auto-agent-cloud-recovery
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Retry only transient network failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: |
+          node --input-type=module <<'NODE'
+          const headers = {
+            Authorization: "Bearer " + process.env.GH_TOKEN,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"
+          };
+          const base = "https://api.github.com/repos/" + process.env.GH_REPOSITORY;
+          const runsResponse = await fetch(base + "/actions/workflows/cloud-runner.yml/runs?per_page=20", { headers });
+          if (!runsResponse.ok) throw new Error("Cloud worker run listesi okunamadı: HTTP " + runsResponse.status);
+          const { workflow_runs = [] } = await runsResponse.json();
+          const now = Date.now();
+          const transient = /fetch failed|network error|network timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|socket hang up|HTTP (408|425|429|500|502|503|504)|temporarily unavailable|connection reset|timed out/i;
+          for (const run of workflow_runs) {
+            if (run.status !== "completed" || run.conclusion !== "failure") continue;
+            if (Number(run.run_attempt || 1) >= 3) continue;
+            if (now - Date.parse(run.created_at) > 24 * 60 * 60 * 1000) continue;
+            const jobsResponse = await fetch(base + "/actions/runs/" + run.id + "/jobs?per_page=50", { headers });
+            if (!jobsResponse.ok) continue;
+            const { jobs = [] } = await jobsResponse.json();
+            const failed = jobs.filter(job => job.conclusion === "failure" && job.name === "render-and-upload");
+            let shouldRetry = false;
+            for (const job of failed) {
+              const logResponse = await fetch(base + "/actions/jobs/" + job.id + "/logs", { headers });
+              if (!logResponse.ok) continue;
+              const logs = await logResponse.text();
+              if (transient.test(logs)) { shouldRetry = true; break; }
+            }
+            if (!shouldRetry) continue;
+            const retryResponse = await fetch(base + "/actions/runs/" + run.id + "/rerun-failed-jobs", { method: "POST", headers });
+            if (!retryResponse.ok) {
+              console.error("Geçici ağ hatası bulunan çalışma yeniden başlatılamadı:", run.id, retryResponse.status);
+              continue;
+            }
+            console.log("Geçici bağlantı hatası tespit edildi; başarısız iş yeniden çalıştırıldı:", run.id, "deneme", Number(run.run_attempt || 1) + 1);
+            break;
+          }
+          NODE
