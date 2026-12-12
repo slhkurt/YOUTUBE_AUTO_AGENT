@@ -303,7 +303,7 @@ export default async function handler(req,res){
    const forcePrivate=b.forcePrivate===true;
    const preservedPublicVideoIds=forcePrivate?[]:ids.filter(id=>id!==sourceVideoId&&videoMap.get(id).status?.privacyStatus==="public");
    const cancelIds=ids.filter(id=>id!==sourceVideoId&&(forcePrivate||videoMap.get(id).status?.privacyStatus!=="public"));
-   for(const id of cancelIds)await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"private",publishAt:null}}});
+   for(const id of cancelIds){await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"private"}}});}
    if(cancelIds.length){
     const verify=await yt.videos.list({part:["snippet","status"],id:cancelIds}),verified=verify.data.items||[];
     if(verified.length!==cancelIds.length||verified.some(video=>video.status?.privacyStatus!=="private"||video.status?.publishAt))throw new Error("Eski planlı videoların iptali doğrulanamadı; kayıt güvenlik nedeniyle korunuyor");
