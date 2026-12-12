@@ -81,7 +81,15 @@ jobs:
           ffprobe -version | head -n 1
       - name: Install application dependencies
         if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
-        run: npm install --omit=dev
+        run: |
+          for attempt in 1 2 3; do
+            npm install --omit=dev && exit 0
+            code=$?
+            if [ "$attempt" -eq 3 ]; then exit "$code"; fi
+            echo "NPM geçici bağlantı hatası; deneme $attempt başarısız. Tekrar deneniyor."
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Verify code and caption regression tests
         if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
         run: |
