@@ -403,6 +403,10 @@ export default async function handler(req,res){
    const cycleIndex=Math.floor(cycleDay/2);
    const language=settings.language_mode==="alternating"?(cycleIndex%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
    const {data:existing}=await db.from("agent_automation_jobs").select("*").eq("job_date",date).eq("language",language).maybeSingle();
+   if(existing&&existing.status==="rendering"&&Date.now()-Date.parse(existing.updated_at||existing.created_at||0)>60*60*1000&&!(existing.long_video_id||(existing.long_video_ids||[]).length||(existing.short_video_ids||[]).length)){
+    const {data:staleJob,error:staleError}=await db.from("agent_automation_jobs").update({status:"failed",error_message:"Çalışan beklenenden uzun süre yanıt vermedi; aynı kayıt güvenli yeniden denemeye açıldı.",updated_at:new Date().toISOString()}).eq("id",existing.id).eq("status","rendering").select("*").maybeSingle();
+    if(staleError)throw staleError;if(staleJob)Object.assign(existing,staleJob);
+   }
    if(existing&&["scheduled","published"].includes(existing.status)&&existing.content_type==="long"&&existing.long_video_id){
     const connection=await getConnection(db);if(!connection)throw new Error("YouTube bağlantısı bulunamadı; eski video durumu güvenle doğrulanamadı");
     const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
@@ -417,14 +421,17 @@ export default async function handler(req,res){
      if(resetError)throw resetError;if(reset)Object.assign(existing,reset);
     }
    }
-   if(existing&&existing.status==="failed"&&!existing.long_video_id&&!(existing.short_video_ids||[]).length&&existing.script_json&&existing.content_type===contentType){
+   if(existing&&existing.status==="failed"&&existing.script_json?.format==="craftoria-v1"&&existing.content_type===contentType){
+    const resumeLongVideoIds=[...new Set([...(existing.long_video_ids||[]),...(existing.long_video_id?[existing.long_video_id]:[])].filter(Boolean))];
+    const resumeShortVideoIds=[...new Set([...(existing.short_video_ids||[]),...(existing.short_video_id?[existing.short_video_id]:[])].filter(Boolean))];
     const retrySchedule=buildTurkeySchedule(date);
-    const {data:retryJob,error:retryError}=await db.from("agent_automation_jobs").update({status:"rendering",error_message:null,scheduled_publish_at:contentType==="long"?retrySchedule.long:existing.scheduled_publish_at,updated_at:new Date().toISOString()}).eq("id",existing.id).eq("status","failed").select("*").single();
+    const {data:retryJob,error:retryError}=await db.from("agent_automation_jobs").update({status:"rendering",error_message:null,scheduled_publish_at:contentType==="long"?(existing.scheduled_publish_at||retrySchedule.long):existing.scheduled_publish_at,updated_at:new Date().toISOString()}).eq("id",existing.id).eq("status","failed").select("*").single();
     if(retryError)throw retryError;
     const {accessToken}=await freshAccessToken(connection);
-    return json(res,200,{ok:true,job:retryJob,script:retryJob.script_json,accessToken,contentType,sourceLongVideoId:retryJob.source_long_video_id,visibility:"public",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||7)*60:Number(settings.shorts_seconds||45)});
+    console.log("Önceki iş güvenli biçimde devam ettiriliyor; mevcut YouTube video kimlikleri korunuyor:",resumeLongVideoIds.length,resumeShortVideoIds.length);
+    return json(res,200,{ok:true,job:retryJob,script:retryJob.script_json,accessToken,contentType,sourceLongVideoId:retryJob.source_long_video_id,resumeLongVideoIds,resumeShortVideoIds,visibility:"public",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||7)*60:Number(settings.shorts_seconds||45)});
    }
-   if(existing&&existing.status==="failed")return json(res,409,{ok:false,error:"Önceki üretimde hata var. Yinelenen yükleme oluşmaması için otomatik tekrar durduruldu; hata kaydını inceleyin.",jobId:existing.id});
+   if(existing&&existing.status==="failed")return json(res,409,{ok:false,error:"Önceki iş güvenli biçimde devam ettirilemiyor; yinelenen yüklemeyi önlemek için durduruldu.",jobId:existing.id});
    if(existing&&["prepared","rendering"].includes(existing.status))return json(res,409,{ok:false,error:"Bu tarihin üretimi zaten başlatılmış ancak tamamlanmamış. Yinelenen yüklemeyi önlemek için otomatik tekrar durduruldu; önce YouTube ve iş kaydı kontrol edilmeli.",jobId:existing.id,status:existing.status});
    if(existing&&["uploaded","awaiting_approval","publishing","published","rejected"].includes(existing.status))return json(res,200,{ok:true,alreadyDone:true,jobId:existing.id,status:existing.status,contentType:existing.content_type});
    const {client,accessToken}=await freshAccessToken(connection);const yt=google.youtube({version:"v3",auth:client});
