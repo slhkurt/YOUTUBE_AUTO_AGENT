@@ -299,13 +299,20 @@ async function render(scenes,aspect,language,title,attributions,options={}){
  console.log("Ücretsiz özgün arka plan müziği eklendi; konuşma sırasında otomatik kısılıyor.");
  return {file:musicFile,duration,calibrated};
 }
-async function uploadVideo(youtube,file,script,privacy,short=false){
+async function checkpointUploadedVideo(jobId,videoId){
+ const response=await fetchWithRetry(base+"/api/automation/checkpoint",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId,videoId})},"YouTube upload checkpoint");
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(result.error||"Yüklenen video kimliği güvenli biçimde kaydedilemedi");
+ return result;
+}
+async function uploadVideo(youtube,file,script,privacy,short=false,onUploaded){
  const rawTitle=String(short?(script.short_title||script.title):script.title||"").replace(/[\r\n]+/g," ").replace(/\s+#Shorts$/i,"").trim();const fittedTitle=fitYoutubeTitle(rawTitle,short?91:100);const title=short?(fittedTitle+" #Shorts").slice(0,100):fittedTitle;
  const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
  const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>cleanMetadataText(x)).filter(Boolean))].slice(0,15);const metadataIssues=validateYoutubeMetadata({title,description,tags},{language:script.language||"tr",short});if(metadataIssues.length)throw new Error("Yükleme öncesi SEO metadata kalite kontrolü başarısız: "+metadataIssues.join("; "));
  const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"26",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
  const insertAndVerify=async input=>{
   const id=await insert(input);if(!id)throw new Error("YouTube yüklemesi video kimliği döndürmedi");
+  try{if(onUploaded)await onUploaded(id);}catch(error){error.videoId=id;throw error;}
   const processing=await waitForYoutubeProcessing(youtube,id);
   if(!processing.ok){const error=new Error("YouTube videoyu işleyemedi: "+processing.reason);error.videoId=id;error.youtubeReason=processing.reason;throw error;}
   return id;
@@ -384,7 +391,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
    await fs.writeFile(thumbText,String(script.thumbnail_text||"CRAFT PROJECT").replace(/[\\r\\n:]/g," ").slice(0,50));
    await run("ffmpeg",["-y","-ss","35","-i",source,"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+thumbText+":expansion=none:fontcolor=white:fontsize=66:box=1:boxcolor=black@0.62:boxborderw=24:x=(w-text_w)/2:y=h-text_h-55","-frames:v","1",thumb]);
   }catch(error){console.warn("CRAFTORIA thumbnail render skipped:",String(error.message||error).slice(0,180));}
-  const id=resumeLongVideoIds[0]||await uploadVideo(youtube,master,uploadScript,"private",false);
+  const id=resumeLongVideoIds[0]||await uploadVideo(youtube,master,uploadScript,"private",false,id=>checkpointUploadedVideo(job.id,id));
   try{
    if(await fs.stat(thumb).then(()=>true).catch(()=>false)){try{await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(error){console.warn("YouTube custom thumbnail unavailable; uploaded video remains safe:",String(error.message||error).slice(0,160));}}
    const artifactPath=process.env.RUNNER_TEMP?path.join(process.env.RUNNER_TEMP,"craftoria-master.mp4"):path.join(os.tmpdir(),"craftoria-master.mp4");
@@ -420,7 +427,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
    const item=items[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");
    await renderCraftoriaShort(source,file,starts[i]);
    const payload={...script,title:item.title,description:(item.description||"")+"\n\nOpen-license footage attribution:\n"+(script.footage_attribution||script.footage_source_url||"Source footage is credited in the related main video."),short_title:item.title,short_description:item.description,tags:item.tags||script.tags||[]};
-   const id=await uploadVideo(youtube,file,payload,"private",true);
+   const id=await uploadVideo(youtube,file,payload,"private",true,id=>checkpointUploadedVideo(job.id,id));
    ids.push(id);
    console.log("CRAFTORIA Shorts",i+1,"liste dışı yüklendi:",id);
   }
