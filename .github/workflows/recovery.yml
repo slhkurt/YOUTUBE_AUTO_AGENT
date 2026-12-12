@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/cloud-runner.yml"
+      - ".github/workflows/recovery.yml"
 
 permissions:
   actions: write
@@ -18,6 +22,55 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Preflight production API and CRAFTORIA automation
+        continue-on-error: true
+        env:
+          APP_BASE_URL: https://youtube-auto-agent.vercel.app
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.APP_BASE_URL;
+          async function request(path) {
+            let lastError;
+            for (let attempt = 1; attempt <= 4; attempt++) {
+              try {
+                const response = await fetch(base + path, {
+                  headers: path === "/api/automation/status" ? { Authorization: "Bearer " + process.env.AUTOMATION_SECRET } : {},
+                  signal: AbortSignal.timeout(15000)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (response.ok) return data;
+                if (![408, 425, 429, 500, 502, 503, 504].includes(response.status) || attempt === 4) {
+                  throw new Error(path + " HTTP " + response.status + ": " + (data.error || "API request failed"));
+                }
+                lastError = new Error(path + " HTTP " + response.status);
+              } catch (error) {
+                lastError = error;
+                if (attempt === 4 || !/fetch failed|network|socket|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|timeout/i.test(String(error?.message || error))) throw error;
+              }
+              await new Promise(resolve => setTimeout(resolve, Math.min(15000, 1000 * 2 ** (attempt - 1))));
+            }
+            throw lastError;
+          }
+          try {
+            const health = await request("/api/health");
+            if (!health.ok || !health.database || !health.ai || !health.youtube || !health.automation) {
+              throw new Error("Üretim sağlık kontrolü başarısız: " + JSON.stringify(health));
+            }
+            const status = await request("/api/automation/status");
+            const valid = status.ok === true && status.enabled === true && status.craftoriaPipelineReady === true &&
+              status.visibility === "unlisted" && status.language_mode === "en" &&
+              Number(status.long_video_minutes) === 4 && Number(status.shorts_seconds) === 60 &&
+              Number(status.shorts_per_cycle) === 4;
+            if (!valid) throw new Error("CRAFTORIA ayarları veya GitHub otomasyon kimlik doğrulaması beklenen durumda değil: " + JSON.stringify(status));
+            console.log("Ön kontrol başarılı: API erişilebilir, GitHub otomasyon anahtarı eşleşiyor ve CRAFTORIA üretim ayarları hazır.");
+          } catch (error) {
+            console.error("::warning::CRAFTORIA ön kontrol uyarısı: " + String(error?.message || error));
+            await import("node:fs/promises").then(({ appendFile }) =>
+              appendFile(process.env.GITHUB_STEP_SUMMARY, "### CRAFTORIA ön kontrol uyarısı\\n\\n" + String(error?.message || error) + "\\n")
+            );
+          }
+          NODE
       - name: Retry only transient network failures
         env:
           GH_TOKEN: ${{ github.token }}
