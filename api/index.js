@@ -284,9 +284,11 @@ export default async function handler(req,res){
    if(!requireAutomation(req,res))return;
    const b=await getBody(req);if(!b.jobId)return json(res,400,{ok:false,error:"jobId gerekli"});
    const db=supabase(),{data:job,error:jobError}=await db.from("agent_automation_jobs").select("*").eq("id",b.jobId).single();if(jobError)throw jobError;
-   if(job.status!=="scheduled"||job.content_type!=="long")return json(res,409,{ok:false,error:"Yalnızca planlı uzun video kaydı değiştirilebilir"});
-   const ids=job.long_video_ids?.length?job.long_video_ids:(job.long_video_id?[job.long_video_id]:[]);if(!ids.length)return json(res,409,{ok:false,error:"Kontrol edilecek video kimliği bulunamadı"});
-   const sourceVideoId=String(b.sourceVideoId||"").trim();
+   if(job.status!=="scheduled"||!["long","shorts"].includes(job.content_type))return json(res,409,{ok:false,error:"Yalnızca planlı eski uzun video veya Shorts kaydı iptal edilebilir"});
+   const isLong=job.content_type==="long";
+   const ids=isLong?(job.long_video_ids?.length?job.long_video_ids:(job.long_video_id?[job.long_video_id]:[])):(job.short_video_ids?.length?job.short_video_ids:(job.short_video_id?[job.short_video_id]:[]));
+   if(!ids.length)return json(res,409,{ok:false,error:"Kontrol edilecek video kimliği bulunamadı"});
+   const sourceVideoId=isLong?String(b.sourceVideoId||"").trim():"";
    const connection=await getConnection(db);if(!connection)throw new Error("YouTube bağlantısı bulunamadı");
    const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
    const check=await yt.videos.list({part:["snippet","status"],id:[...new Set([...ids,...(sourceVideoId?[sourceVideoId]:[])])]});
@@ -298,12 +300,28 @@ export default async function handler(req,res){
     sourceVideo=videoMap.get(sourceVideoId);
     if(!sourceVideo||sourceVideo.snippet?.channelId!==connection.channel_id||sourceVideo.status?.privacyStatus!=="public")throw new Error("Yeni kaynak video bağlı kanalda herkese açık olarak doğrulanamadı");
    }
-   const preservedPublicVideoIds=ids.filter(id=>videoMap.get(id).status?.privacyStatus==="public");
-   const cancelIds=ids.filter(id=>id!==sourceVideoId&&videoMap.get(id).status?.privacyStatus!=="public");
+   const forcePrivate=b.forcePrivate===true;
+   const preservedPublicVideoIds=forcePrivate?[]:ids.filter(id=>id!==sourceVideoId&&videoMap.get(id).status?.privacyStatus==="public");
+   const cancelIds=ids.filter(id=>id!==sourceVideoId&&(forcePrivate||videoMap.get(id).status?.privacyStatus!=="public"));
    for(const id of cancelIds)await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"private",publishAt:null}}});
    if(cancelIds.length){
     const verify=await yt.videos.list({part:["snippet","status"],id:cancelIds}),verified=verify.data.items||[];
     if(verified.length!==cancelIds.length||verified.some(video=>video.status?.privacyStatus!=="private"||video.status?.publishAt))throw new Error("Eski planlı videoların iptali doğrulanamadı; kayıt güvenlik nedeniyle korunuyor");
+   }
+   if(!isLong){
+    const retained=preservedPublicVideoIds;
+    const {data:updated,error:updateError}=await db.from("agent_automation_jobs").update({
+     status:retained.length?"published":"failed",
+     short_video_id:retained[0]||null,
+     short_video_ids:retained,
+     short_scheduled_publish_at:[],
+     published_at:retained.length?new Date().toISOString():null,
+     error_message:retained.length?null:"Eski CRAFTORIA öncesi Shorts yayın planı iptal edildi; özel videolar korumaya alındı.",
+     rejection_reason:"Kanalın CRAFTORIA olarak yeniden konumlandırılması nedeniyle eski konuya ait Shorts yayınları iptal edildi.",
+     updated_at:new Date().toISOString()
+    }).eq("id",job.id).eq("status","scheduled").select("id,status,short_video_ids").single();
+    if(updateError)throw updateError;
+    return json(res,200,{ok:true,job:updated,cancelledVideoIds:cancelIds,preservedPublicVideoIds:retained,privacyStatus:"private"});
    }
    if(sourceVideoId){
     const publishedAt=sourceVideo.snippet?.publishedAt||new Date().toISOString();
@@ -314,7 +332,7 @@ export default async function handler(req,res){
    }
    if(preservedPublicVideoIds.length)throw new Error("Eski videolardan biri zaten herkese açık; kaynak video belirtilmeden iptal güvenli değil");
    const reason="Kalite kontrolü nedeniyle otomatik yayın durduruldu. Önceki özel video kimliği: "+ids.join(",");
-   const {data:updated,error:updateError}=await db.from("agent_automation_jobs").update({status:"failed",long_video_id:null,long_video_ids:[],long_scheduled_publish_at:[],scheduled_publish_at:null,published_at:null,rejection_reason:reason,error_message:"Seslendirme ve sahne görselleri kalite kontrolünden geçmedi. Yeniden üretim bekleniyor.",updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","scheduled").select("id,status,error_message,rejection_reason").single();
+   const {data:updated,error:updateError}=await db.from("agent_automation_jobs").update({status:"failed",long_video_id:null,long_video_ids:[],long_scheduled_publish_at:[],scheduled_publish_at:null,published_at:null,rejection_reason:reason,error_message:"Eski CRAFTORIA öncesi video planı iptal edildi; özel video gizliliği doğrulandı.",updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","scheduled").select("id,status,error_message,rejection_reason").single();
    if(updateError)throw updateError;
    return json(res,200,{ok:true,job:updated,cancelledVideoIds:cancelIds,privacyStatus:"private"});
   }
@@ -458,16 +476,15 @@ export default async function handler(req,res){
      if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("YouTube video işleme henüz tamamlanmadı; onaya sunulmadı");
     }
     for(let i=0;i<ids.length;i++){
-     const result=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:publishTimes[i]}}});
+     const result=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"unlisted"}}});
      scheduledIds.push(ids[i]);
-     const actual=Date.parse(result.data.status?.publishAt||"");
-     if(!Number.isFinite(actual)||Math.abs(actual-Date.parse(publishTimes[i]))>60000)throw new Error("YouTube planlanan yayın saatini doğrulamadı: "+ids[i]);
+     if(result.data.status?.privacyStatus!=="unlisted")throw new Error("Video liste dışı duruma geçirilemedi: "+ids[i]);
     }
     const now=new Date().toISOString();
-    const patch={status:"scheduled",long_video_id:job.content_type==="long"?ids[0]:job.long_video_id,long_video_ids:job.content_type==="long"?ids:(job.long_video_ids||[]),long_scheduled_publish_at:job.content_type==="long"?publishTimes:(job.long_scheduled_publish_at||[]),short_video_id:job.content_type==="shorts"?ids[0]:job.short_video_id,short_video_ids:job.content_type==="shorts"?ids:(job.short_video_ids||[]),scheduled_publish_at:job.content_type==="long"?publishTimes[0]:job.scheduled_publish_at,short_scheduled_publish_at:job.content_type==="shorts"?publishTimes:(job.short_scheduled_publish_at||[]),approved_at:null,published_at:null,error_message:null,updated_at:now};
+    const patch={status:"awaiting_approval",long_video_id:job.content_type==="long"?ids[0]:job.long_video_id,long_video_ids:job.content_type==="long"?ids:(job.long_video_ids||[]),long_scheduled_publish_at:job.content_type==="long"?publishTimes:(job.long_scheduled_publish_at||[]),short_video_id:job.content_type==="shorts"?ids[0]:job.short_video_id,short_video_ids:job.content_type==="shorts"?ids:(job.short_video_ids||[]),scheduled_publish_at:job.content_type==="long"?publishTimes[0]:job.scheduled_publish_at,short_scheduled_publish_at:job.content_type==="shorts"?publishTimes:(job.short_scheduled_publish_at||[]),approved_at:null,published_at:null,error_message:null,updated_at:now};
     const {data:pending,error:saveError}=await db.from("agent_automation_jobs").update(patch).eq("id",job.id).eq("status","publishing").select("id,status,scheduled_publish_at,long_scheduled_publish_at,short_scheduled_publish_at,long_video_id,long_video_ids,short_video_ids").single();
     if(saveError)throw saveError;
-    return json(res,200,{ok:true,job:pending,videoIds:ids,visibility:"private_until_scheduled",approvalRequired:false,scheduledAt:publishTimes,timeZone:"Europe/Istanbul",message:"Videolar YouTube'da özel olarak güvenceye alındı ve belirtilen saatlerde otomatik herkese açık yayımlanmak üzere planlandı. Kullanıcı onayı gerekmiyor."});
+    return json(res,200,{ok:true,job:pending,videoIds:ids,visibility:"unlisted",approvalRequired:true,scheduledAt:publishTimes,timeZone:"Europe/Istanbul",message:"Videolar liste dışı yüklendi ve kullanıcı onayı bekliyor. Onay verilmeden herkese açık yayın planlanmayacak."});
    }catch(e){
     const rollbackErrors=[];
     for(const id of scheduledIds){
