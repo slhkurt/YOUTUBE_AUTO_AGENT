@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { google } from "googleapis";
 
-const CRAFTORIA_PIPELINE_READY=false;
+const CRAFTORIA_PIPELINE_READY=true;
 const withTimeout=(promise,ms,label)=>Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+" zaman aşımı")),ms))]);
 const json=(res,status,body)=>{res.statusCode=status;res.setHeader("Content-Type","application/json; charset=utf-8");res.setHeader("Cache-Control","no-store");res.end(JSON.stringify(body));};
 const redirect=(res,url)=>{res.statusCode=302;res.setHeader("Location",url);res.end();};
