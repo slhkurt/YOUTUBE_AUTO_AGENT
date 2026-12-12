@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "0 7 * * *" # 10:00 Europe/Istanbul (UTC+3)
+    - cron: "17 7 * * *" # 10:17 Europe/Istanbul; offset from peak-hour scheduling
   workflow_dispatch:
     inputs:
       run_script_test:
@@ -61,7 +61,7 @@ jobs:
           await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, outputLine));
           console.log(data.enabled ? "Otomasyon açık; bulut üretim adımları hazırlanacak." : "Otomasyon kapalı; zamanlanmış çalışmada maliyetli adımlar atlanacak.");
           NODE
-      - name: Cancel superseded scheduled long-video parts
+      - name: Cancel legacy CRAFTORIA-predecessor Shorts
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cancel-duplicate-long]')
         run: |
           node --input-type=module <<'NODE'
@@ -72,14 +72,14 @@ jobs:
               "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
               "Content-Type": "application/json"
             },
-            body: JSON.stringify({ jobId: "4c4351be-54d6-4d83-aecf-1f9469fba6b4" })
+            body: JSON.stringify({ jobId: "7a467c53-9e78-4d14-b9f2-9a06476fe07a", forcePrivate: true })
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 1 || data.privacyStatus !== "private") {
-            console.error("Eski planlı videolar güvenle iptal edilemedi:", response.status, data.error || JSON.stringify(data));
+          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 4 || data.privacyStatus !== "private") {
+            console.error("Eski planlı Shorts videoları güvenle iptal edilemedi:", response.status, data.error || JSON.stringify(data));
             process.exit(1);
           }
-          console.log("Eski planlı video bölümleri iptal edildi ve gizlilik durumu doğrulandı (yalnızca yarına kalan özel ikinci bölüm):", data.cancelledVideoIds.join(", "));
+          console.log("Eski Voyager dönemi 4 Shorts iptal edildi; YouTube gizlilik durumu doğrulandı:", data.cancelledVideoIds.join(", "));
           NODE
       - name: Collect free Kaggle research metadata
         if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
