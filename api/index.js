@@ -144,8 +144,15 @@ When narration language is Turkish, proofread every spoken narration scene for s
  let lastMetadataIssues=[],lastJsonError="";
  for(const model of modelList){
   const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
-  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.65,maxOutputTokens:8192}})});
-  const data=await r.json().catch(()=>({}));
+  let r,data;
+  try{
+   r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.65,maxOutputTokens:seedOnly?4096:8192}}),signal:AbortSignal.timeout(seedOnly?12000:25000)});
+   data=await r.json().catch(()=>({}));
+  }catch(error){
+   lastJsonError=String(error?.name==="TimeoutError"?"Gemini "+model+" zaman aşımına uğradı":error.message||error).slice(0,180);
+   console.warn("Gemini model attempt failed:",model,lastJsonError);
+   continue;
+  }
   if(r.ok){
    const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
    let parsed;
