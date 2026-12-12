@@ -60,18 +60,18 @@ TinyFish and Kaggle are not part of the CRAFTORIA production path.
 
 Run locally or in GitHub Actions:
 
-\`\`\`bash
+```bash
 npm install
 npm run check
 npm test
 npm run build
-\`\`\`
+```
 
 The manual Project verification workflow additionally installs FFmpeg and runs:
 
-\`\`\`bash
+```bash
 node scripts/runner.mjs --craftoria-source-smoke
-\`\`\`
+```
 
 This test searches for an actual reusable workshop video, downloads it, and verifies its duration and audio/video streams. It does not upload to YouTube.
 
