@@ -1,55 +1,78 @@
-# YOUTUBE AUTO AGENT
+# CRAFTORIA Automation
 
-AI destekli YouTube içerik araştırma, üretim ve yayınlama otomasyonu.
+A zero-budget, approval-gated YouTube workflow for the CRAFTORIA channel.
 
-## Hedef iş akışı
-- YouTube'da konu/trend sinyallerini araştırma
-- Türkçe ve İngilizce özgün uzun video + Shorts senaryosu
-- Seslendirme, altyazı, görsel ve kurgu
-- SEO başlık, açıklama ve etiketler
-- YouTube OAuth ile güvenli yükleme
-- Kullanıcı onayı olmadan otomatik herkese açık yükleme ve yayın
-- Analitik verilerle içerik geri bildirimi
+**Brand:** CRAFTORIA — NO FACE. NO WORDS. JUST CRAFT.
 
-## Mimari
-- Web paneli: React + Vite, Vercel
-- API: Vercel Node.js Functions
-- Veritabanı: Supabase
-- Metin üretimi: Gemini API
-- Ücretsiz araştırma zenginleştirmesi: Kaggle public dataset metadata (yalnızca başlık, güncelleme ve popülerlik sinyalleri; veri kümeleri otomatik indirilmez)
-- Bulut video işçisi: GitHub Actions + Ubuntu + FFmpeg + eSpeak
-- YouTube: Google OAuth 2.0 + YouTube Data API v3
-- Android Termux: yalnızca isteğe bağlı acil/yerel test aracı; günlük kullanım gerekmez.
+## Content rules
 
-## Bulut işçisi kurulumu
-GitHub deposunda **Settings → Secrets and variables → Actions → New repository secret** bölümüne şu iki gizli değeri ekleyin:
-- `AUTOMATION_SECRET`: Vercel üretim ortamındaki mevcut otomasyon anahtarıyla aynı değer.
-- `VERCEL_AUTOMATION_BYPASS_SECRET`: Vercel Deployment Protection bypass anahtarı.
+- Workshop crafts only: woodworking, metalworking/forging, restoration/repair, DIY and upcycling.
+- Hands, tools, materials and the workbench; no presenter or face-led scenes.
+- No AI narration, no subtitles/captions, and no added background music.
+- Preserve the source video's original workshop audio.
+- One coherent project and one continuous source recording per main video; no unrelated stock-scene montage.
+- Vertical 9:16 output. Main videos are 5 minutes (regular YouTube videos, not Shorts); the four follow-up Shorts are 60 seconds each.
+- English-first metadata for an international audience.
 
-Bu değerleri kaynak koda, issue'lara veya sohbetlere yazmayın. `APP_BASE_URL` bulut iş akışında üretim alias'ı olarak tanımlıdır.
+## Publishing cycle
 
-`.github/workflows/cloud-runner.yml` günlük 10:00 Türkiye saati civarında çalışır ve ayrıca GitHub Actions ekranından elle başlatılabilir. Zamanlanmış iş önce yalnızca `/api/automation/status` üzerinden durumu kontrol eder. Zamanlanmış çalışmada otomasyon kapalıysa FFmpeg/eSpeak kurulumu, npm bağımlılıkları ve üretim işçisi atlanır. Elle başlatma yalnızca render smoke testi içindir; tam üretim işçisi her durumda sunucu tarafındaki `enabled=true` kontrolüne bağlıdır. İsteğe bağlı Gemini senaryo testi ayrıca API kotası kullanır; iş oluşturmaz ve YouTube'a yükleme yapmaz. Otomasyon açıkken ayarlanan 5-9 dakikalık hedefle bir uzun video, ertesi gün aynı dilde dört ayrı 45-180 saniyelik Shorts üretir. Uzun videonun gerçek MP4 süresi yüklemeden önce 5-9 dakika aralığında doğrulanır. Her sahne için ücretsiz Wikimedia Commons/NASA kaynaklarında ayrı fotoğraf, harita veya diyagram aranır; aynı görsel birden fazla sahnede tekrar kullanılmaz. Kaggle bağlantısı etkinse dört konu kümesinde (bilim/uzay, yapay zekâ/teknoloji, tarih/arkeoloji, psikoloji) yalnızca herkese açık veri kümesi metadata bilgileri araştırma ipucu olarak alınır ve Gemini senaryo bağlamına aktarılır; Kaggle metadata tek başına olgusal kaynak sayılmaz, lisans kontrolü yapılmadan veri kümesi indirilmez veya görsel/video olarak kullanılmaz. Kaggle erişimi geçici olarak başarısızsa mevcut YouTube trend ve konu havuzu ile üretim devam eder. Ücretli görsel üretim API'si kullanılmaz. Her sahneye seslendirmeyle senkron, Türkçe karakterleri koruyan kısa altyazılar eklenir. FFmpeg ile konuya uygun özgün, düşük sesli ambient arka plan müziği üretilir ve konuşma sırasında otomatik kısılır. Sahne görseli bulunamazsa tekrarlı veya düz renkli görüntüyle yayın yapılmaz. Shorts videoları 45-180 saniye aralığında hazırlanabilir. Uzun videolar ve dört Shorts, üretim ve YouTube işleme doğrulaması tamamlanınca otomatik olarak herkese açık yayımlanır; kullanıcı onayı beklenmez. İçerik döngüsü Türkçe/İngilizce dönüşümlüdür.
+- Day 1: one 5-minute main workshop video, scheduled for 19:00 Europe/Istanbul after the user approves it.
+- Day 2: four 60-second clips extracted from that exact main-video source, scheduled for 12:00, 15:00, 18:00 and 21:00 after approval.
+- Day 3: next main project; repeat.
+- Content pillars rotate across woodworking, metalworking, restoration/repair, creative upcycling and silent workshop ASMR.
 
-## Geliştirme
-    npm install
-    npm run dev
+The 5-minute source master is passed to the next-day Shorts job using a GitHub Actions artifact with a 7-day retention period. The same footage, project and audio remain consistent across the cycle.
 
-## Kanal SEO ve Analytics
-- Kanal açıklaması, anahtar kelimeler ve içerik kümeleri taslak olarak Supabase’te saklanır.
-- Kanal SEO ayarları YouTube’a yalnızca `youtube.force-ssl` izni alındıktan ve panelde açık onay verildikten sonra uygulanır. Mevcut kanal marka ayarları korunur.
-- Analytics verileri son 28 işlenmiş gün için çekilir; YouTube raporlarının 48–72 saatlik gecikmesi hesaba katılır ve sorgular 12 saat önbelleğe alınır.
-- Video performansına göre konu kümeleri çeşitlendirilir; yakın tarihli aynı başlıkların tekrarı önlenir.
+## Footage rights and quality gates
 
-## Güvenlik ve otomatik yayınlama
-- Otomasyon etkin ve YouTube bağlantısı geçerliyse bulut çalışanı videoları önce private yükler, YouTube tarafında processing doğrulamasını yapar ve `publishAt` ile otomatik public yayın saatini planlar.
-- Kullanıcı onayı veya manuel yayın planlama adımı beklenmez.
-- Yükleme sonrası YouTube işleme ve planlanan yayın saati doğrulanır; kısmi planlama hatasında daha önce planlanan videolar liste dışına alınarak otomatik yayın engellenir. Hata oluşursa iş başarısız kaydedilir ve otomatik yinelenen yükleme yapılmaz.
-- Otomasyon başlangıçta kapalı tutulur; kullanıcı panelden etkinleştirmelidir.
-- Anahtarlar GitHub Actions Secrets ve Vercel Environment Variables içinde tutulmalıdır.
-- İşçi başarısız üretimde yinelenen yüklemeyi otomatik olarak tekrar denemez.
-- Video üretimi ve YouTube API kotaları servis limitlerine tabidir.
+The worker searches Wikimedia Commons and the Internet Archive for reusable workshop video. It accepts only public-domain, CC0, CC BY or CC BY-SA material; it rejects non-commercial and no-derivatives licenses. Every upload description includes the source, creator and license attribution.
 
-## Geliştirme kontrolü
-`npm test`, içerik kelime sayımı, kanal anahtar kelime sınırları ve dört Shorts senaryo yapısı için birim testlerini çalıştırır. `npm run check` sözdizimi kontrollerini, `npm run build` web paneli üretimini doğrular. Üretim dağıtımı ve PR birleştirmesi ayrı son aşamadır.
+Before upload, the worker requires:
+- A real video file with both video and audio streams.
+- At least 5 minutes of source footage.
+- A 5-minute rendered main video with audio.
+- Four distinct 60-second Shorts from the saved master on the following day.
+- Successful YouTube upload and processing verification.
 
-İzlenme veya gelir garantisi yoktur.
+If a suitable licensed source cannot be found, the job fails safely. It does not create fake workshop visuals, add robotic speech, substitute unrelated footage or upload a blank video.
+
+## Architecture
+
+- Web panel/API: React + Vite + Vercel
+- Database and job queue: Supabase
+- Script/metadata package: Gemini API (existing configured key; no paid video-generation provider)
+- Open-license video sources: Wikimedia Commons and Internet Archive
+- Rendering and audio normalization: FFmpeg
+- Daily worker: GitHub Actions, no Termux required
+- YouTube uploads and approval-based scheduling: YouTube Data API v3 + OAuth 2.0
+
+TinyFish and Kaggle are not part of the CRAFTORIA production path.
+
+## Safety and schedule
+
+- Uploads are **unlisted** and are never made public automatically.
+- The worker waits for YouTube processing, checks the channel/video state, records the upload and places it in the approval queue.
+- Public scheduling requires an explicit user action in the panel. The API checks the linked channel, unlisted status, processing result, main-video dependency and future Turkey-time schedule.
+- Daily GitHub Actions check: 10:17 Europe/Istanbul.
+- Automation is intentionally disabled until the source-footage smoke test and end-to-end quality check pass.
+
+## Verification
+
+Run locally or in GitHub Actions:
+
+\`\`\`bash
+npm install
+npm run check
+npm test
+npm run build
+\`\`\`
+
+The manual Project verification workflow additionally installs FFmpeg and runs:
+
+\`\`\`bash
+node scripts/runner.mjs --craftoria-source-smoke
+\`\`\`
+
+This test searches for an actual reusable workshop video, downloads it, and verifies its duration and audio/video streams. It does not upload to YouTube.
+
+No view, subscriber or revenue results are guaranteed.
