@@ -7,13 +7,8 @@ on:
     - cron: "17 7 * * *" # 10:17 Europe/Istanbul; offset from peak-hour scheduling
   workflow_dispatch:
     inputs:
-      run_script_test:
-        description: "Gemini ile güvenli senaryo üretim testi çalıştır (API kotası kullanır)"
-        required: false
-        type: boolean
-        default: false
       run_worker:
-        description: "Gerçek videoları üretip özel yükle ve onaysız otomatik yayın takvimine al"
+        description: "CRAFTORIA videosunu üretip liste dışı yükle; kullanıcı onayı bekle"
         required: false
         type: boolean
         default: true
@@ -33,7 +28,6 @@ jobs:
       APP_BASE_URL: https://youtube-auto-agent-slhkurt.vercel.app
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
       FONT_PATH: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
     steps:
       - name: Checkout
@@ -61,62 +55,6 @@ jobs:
           await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, outputLine));
           console.log(data.enabled ? "Otomasyon açık; bulut üretim adımları hazırlanacak." : "Otomasyon kapalı; zamanlanmış çalışmada maliyetli adımlar atlanacak.");
           NODE
-      # One-time migration cleanup: move all four Voyager-era Shorts to unlisted and verify channel ownership before CRAFTORIA begins.
-      - name: Cancel legacy CRAFTORIA-predecessor Shorts
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cancel-duplicate-long]')
-        run: |
-          node --input-type=module <<'NODE'
-          const response = await fetch("https://youtube-auto-agent-nnnax957u-slhkurt.vercel.app/api/automation/cancel-scheduled", {
-            method: "POST",
-            headers: {
-              "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
-              "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ jobId: "7a467c53-9e78-4d14-b9f2-9a06476fe07a", forcePrivate: true })
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok || !Array.isArray(data.cancelledVideoIds) || data.cancelledVideoIds.length !== 4 || data.privacyStatus !== "unlisted") {
-            console.error("Eski planlı Shorts videoları güvenle iptal edilemedi:", response.status, data.error || JSON.stringify(data));
-            process.exit(1);
-          }
-          console.log("Eski Voyager dönemi 4 Shorts herkese açık yayından çıkarıldı ve liste dışı durumu doğrulandı:", data.cancelledVideoIds.join(", "));
-          NODE
-      - name: Collect free Kaggle research metadata
-        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
-        shell: bash
-        run: |
-          export KAGGLE_RESEARCH_PATH="$RUNNER_TEMP/kaggle-research.json"
-          echo "KAGGLE_RESEARCH_PATH=$KAGGLE_RESEARCH_PATH" >> "$GITHUB_ENV"
-          if [ -z "$KAGGLE_API_TOKEN" ]; then
-            echo "KAGGLE_API_TOKEN yok; mevcut YouTube araştırmasıyla devam edilecek."
-            printf '[]' > "$KAGGLE_RESEARCH_PATH"
-            exit 0
-          fi
-          python3 -m pip install --disable-pip-version-check --quiet --break-system-packages kaggle
-          python3 - "$KAGGLE_RESEARCH_PATH" <<'PY'
-          import csv,io,json,subprocess,sys
-          queries=["science space discoveries","artificial intelligence technology","history archaeology ancient cities","psychology human memory"]
-          results=[]
-          for query in queries:
-              try:
-                  run=subprocess.run(["kaggle","datasets","list","--search",query,"--page","1","--csv"],capture_output=True,text=True,timeout=45)
-                  if run.returncode:
-                      print("Kaggle query unavailable:",query,run.stderr[-300:])
-                      continue
-                  for row in csv.DictReader(io.StringIO(run.stdout)):
-                      ref=(row.get("ref") or "").strip()
-                      title=(row.get("title") or "").strip()
-                      if ref and title:
-                          results.append({"ref":ref,"title":title[:180],"query":query,"lastUpdated":(row.get("lastUpdated") or "")[:40],"downloads":row.get("downloadCount"),"usabilityRating":row.get("usabilityRating")})
-              except Exception as exc:
-                  print("Kaggle query warning:",query,str(exc)[:120])
-          unique={}
-          for item in results: unique.setdefault(item["ref"].lower(),item)
-          data=list(unique.values())[:24]
-          with open(sys.argv[1],"w",encoding="utf-8") as f: json.dump(data,f,ensure_ascii=False)
-          print("Kaggle public metadata candidates:",len(data))
-          PY
       - name: Install video tools
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: |
@@ -124,11 +62,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
-          python3 --version
-          python3 -m pip --version
-          python3 -m pip install --break-system-packages --no-cache-dir edge-tts
-          python3 -m edge_tts --version
-          test -f "$FONT_PATH"
       - name: Install application dependencies
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: npm install --omit=dev
@@ -137,57 +70,32 @@ jobs:
         run: |
           npm run check
           npm test
-      - name: Verify natural Turkish neural narration and timed subtitles
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
-        run: |
-          python3 -m edge_tts --voice tr-TR-AhmetNeural --text "Merhaba, bu video için doğal Türkçe seslendirme ve zaman kodlu altyazı kalite kontrolü yapılıyor." --write-media "$RUNNER_TEMP/yaa-tts-smoke.mp3" --write-subtitles "$RUNNER_TEMP/yaa-tts-smoke.srt"
-          test -s "$RUNNER_TEMP/yaa-tts-smoke.mp3"
-          test -s "$RUNNER_TEMP/yaa-tts-smoke.srt"
-          grep -q -- '-->' "$RUNNER_TEMP/yaa-tts-smoke.srt"
-          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/yaa-tts-smoke.mp3"
-      - name: Verify timed subtitles and background score in a real render
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
-        run: node scripts/runner.mjs --render-smoke
+      - name: Verify open-license CRAFTORIA workshop footage source
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/runner.mjs --craftoria-source-smoke
       - name: Validate worker configuration
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         run: |
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
           test -n "$VERCEL_AUTOMATION_BYPASS_SECRET" || { echo "::error::VERCEL_AUTOMATION_BYPASS_SECRET GitHub Actions secret eksik"; exit 1; }
-      - name: Safe Gemini script generation test (manual opt-in only)
-        if: github.event_name == 'workflow_dispatch' && inputs.run_script_test
-        run: |
-          node --input-type=module <<'NODE'
-          const response = await fetch(process.env.APP_BASE_URL + "/api/automation/test-script", {
-            method: "POST",
-            headers: {
-              "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
-              "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              language: "tr",
-              topic: "Uzay araştırmalarında bilim insanlarını şaşırtan gerçek keşifler"
-            })
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok || data.valid !== true || data.uploadAttempted !== false || data.jobCreated !== false) {
-            console.error("Senaryo testi başarısız:", JSON.stringify({
-              status: response.status,
-              error: data.error || null,
-              valid: data.valid ?? null,
-              spokenWords: data.spokenWords ?? null,
-              minimumWords: data.minimumWords ?? null,
-              sceneCount: data.sceneCount ?? null
-            }));
-            process.exit(1);
-          }
-          console.log("SENARYO TESTİ BAŞARILI");
-          console.log("Dil:", data.language);
-          console.log("Kelime:", data.spokenWords, "/", data.minimumWords);
-          console.log("Sahne:", data.sceneCount);
-          console.log("İş oluşturulmadı; YouTube yüklemesi denenmedi.");
-          NODE
+      - name: Restore previous CRAFTORIA master for next-day Shorts
+        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
+        uses: actions/download-artifact@v4
+        with:
+          name: craftoria-master-latest
+          path: \${{ runner.temp }}
+        continue-on-error: true
       - name: Run cloud worker
         if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
+        env:
+          CRAFTORIA_SOURCE_VIDEO_PATH: \${{ runner.temp }}/craftoria-master.mp4
         run: node scripts/runner.mjs
+      - name: Save CRAFTORIA master for next-day Shorts
+        if: success() && hashFiles(format('{0}/craftoria-master.mp4', runner.temp)) != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: craftoria-master-latest
+          path: \${{ runner.temp }}/craftoria-master.mp4
+          retention-days: 7
+          overwrite: true
