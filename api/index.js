@@ -303,10 +303,10 @@ export default async function handler(req,res){
    const forcePrivate=b.forcePrivate===true;
    const preservedPublicVideoIds=forcePrivate?[]:ids.filter(id=>id!==sourceVideoId&&videoMap.get(id).status?.privacyStatus==="public");
    const cancelIds=ids.filter(id=>id!==sourceVideoId&&(forcePrivate||videoMap.get(id).status?.privacyStatus!=="public"));
-   for(const id of cancelIds){await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"private"}}});}
+   for(const id of cancelIds)await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});
    if(cancelIds.length){
     const verify=await yt.videos.list({part:["snippet","status"],id:cancelIds}),verified=verify.data.items||[];
-    if(verified.length!==cancelIds.length||verified.some(video=>video.status?.privacyStatus!=="private"||video.status?.publishAt))throw new Error("Eski planlı videoların iptali doğrulanamadı; kayıt güvenlik nedeniyle korunuyor");
+    if(verified.length!==cancelIds.length||verified.some(video=>video.status?.privacyStatus!=="unlisted"))throw new Error("Eski planlı videolar liste dışı duruma geçirilemedi; kayıt güvenlik nedeniyle korunuyor");
    }
    if(!isLong){
     const retained=preservedPublicVideoIds;
@@ -316,25 +316,25 @@ export default async function handler(req,res){
      short_video_ids:retained,
      short_scheduled_publish_at:[],
      published_at:retained.length?new Date().toISOString():null,
-     error_message:retained.length?null:"Eski CRAFTORIA öncesi Shorts yayın planı iptal edildi; özel videolar korumaya alındı.",
+     error_message:retained.length?null:"Eski CRAFTORIA öncesi Shorts yayın planı iptal edildi; videolar liste dışına alındı.",
      rejection_reason:"Kanalın CRAFTORIA olarak yeniden konumlandırılması nedeniyle eski konuya ait Shorts yayınları iptal edildi.",
      updated_at:new Date().toISOString()
     }).eq("id",job.id).eq("status","scheduled").select("id,status,short_video_ids").single();
     if(updateError)throw updateError;
-    return json(res,200,{ok:true,job:updated,cancelledVideoIds:cancelIds,preservedPublicVideoIds:retained,privacyStatus:"private"});
+    return json(res,200,{ok:true,job:updated,cancelledVideoIds:cancelIds,preservedPublicVideoIds:retained,privacyStatus:"unlisted"});
    }
    if(sourceVideoId){
     const publishedAt=sourceVideo.snippet?.publishedAt||new Date().toISOString();
     const retainedIds=[sourceVideoId,...preservedPublicVideoIds.filter(id=>id!==sourceVideoId)];
     const {data:updated,error:updateError}=await db.from("agent_automation_jobs").update({status:"published",long_video_id:sourceVideoId,long_video_ids:retainedIds,long_scheduled_publish_at:[],scheduled_publish_at:null,published_at:publishedAt,error_message:null,rejection_reason:"Kullanıcının zaten herkese açık olan YouTube videosu Shorts kaynağı olarak kaydedildi; eski özel planlar iptal edildi.",updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","scheduled").select("id,status,long_video_id,long_video_ids,published_at").single();
     if(updateError)throw updateError;
-    return json(res,200,{ok:true,job:updated,sourceVideoId,sourceRegistered:true,cancelledVideoIds:cancelIds,preservedPublicVideoIds,privacyStatus:"private"});
+    return json(res,200,{ok:true,job:updated,sourceVideoId,sourceRegistered:true,cancelledVideoIds:cancelIds,preservedPublicVideoIds,privacyStatus:"unlisted"});
    }
    if(preservedPublicVideoIds.length)throw new Error("Eski videolardan biri zaten herkese açık; kaynak video belirtilmeden iptal güvenli değil");
    const reason="Kalite kontrolü nedeniyle otomatik yayın durduruldu. Önceki özel video kimliği: "+ids.join(",");
-   const {data:updated,error:updateError}=await db.from("agent_automation_jobs").update({status:"failed",long_video_id:null,long_video_ids:[],long_scheduled_publish_at:[],scheduled_publish_at:null,published_at:null,rejection_reason:reason,error_message:"Eski CRAFTORIA öncesi video planı iptal edildi; özel video gizliliği doğrulandı.",updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","scheduled").select("id,status,error_message,rejection_reason").single();
+   const {data:updated,error:updateError}=await db.from("agent_automation_jobs").update({status:"failed",long_video_id:null,long_video_ids:[],long_scheduled_publish_at:[],scheduled_publish_at:null,published_at:null,rejection_reason:reason,error_message:"Eski CRAFTORIA öncesi video planı iptal edildi; videolar liste dışına alındı.",updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","scheduled").select("id,status,error_message,rejection_reason").single();
    if(updateError)throw updateError;
-   return json(res,200,{ok:true,job:updated,cancelledVideoIds:cancelIds,privacyStatus:"private"});
+   return json(res,200,{ok:true,job:updated,cancelledVideoIds:cancelIds,privacyStatus:"unlisted"});
   }
   if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"unlisted"});}
   if(path==="automation/prepare"&&req.method==="POST"){
