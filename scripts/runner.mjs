@@ -314,8 +314,13 @@ async function probeCraftVideo(file){
  const data=JSON.parse(raw),streams=data.streams||[];
  return {duration:Number(data.format?.duration||0),hasVideo:streams.some(stream=>stream.codec_type==="video"),hasAudio:streams.some(stream=>stream.codec_type==="audio")};
 }
-async function renderCraftoriaMaster(source,destination){
- await run("ffmpeg",["-y","-i",source,"-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,tpad=stop_mode=clone:stop_duration=4,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4[a]","-map","[v]","-map","[a]","-t","240","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-movflags","+faststart",destination]);
+async function renderCraftoriaMaster(source,destination,focusMode){
+ if(focusMode==="center-portrait")await run("ffmpeg",["-y","-i",source,"-t","240","-vf","crop=ih*0.5625:ih:(iw-ow)/2:0,scale=720:1280,setsar=1,fps=30,format=yuv420p","-af","aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-t","240","-movflags","+faststart",destination]);
+ else await run("ffmpeg",["-y","-i",source,"-t","240","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,tpad=stop_mode=clone:stop_duration=4,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4[a]","-map","[v]","-map","[a]","-t","240","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-movflags","+faststart",destination]);
+ const check=await probeCraftVideo(destination);
+ if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: dört dakika, görüntü ve doğal ses zorunlu");
+ return check;
+}
  const check=await probeCraftVideo(destination);
  if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: dört dakika, görüntü ve doğal ses zorunlu");
  return check;
