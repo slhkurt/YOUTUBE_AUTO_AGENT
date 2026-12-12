@@ -446,7 +446,7 @@ export default async function handler(req,res){
    const cycleIndex=Math.floor(cycleDay/2);
    const language=settings.language_mode==="alternating"?(cycleIndex%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
    const {data:existing}=await db.from("agent_automation_jobs").select("*").eq("job_date",date).eq("language",language).maybeSingle();
-   if(existing&&existing.status==="rendering"&&Date.now()-Date.parse(existing.updated_at||existing.created_at||0)>60*60*1000&&!(existing.long_video_id||(existing.long_video_ids||[]).length||(existing.short_video_ids||[]).length)){
+   if(existing&&existing.status==="rendering"&&Date.now()-Date.parse(existing.updated_at||existing.created_at||0)>60*60*1000){
     const {data:staleJob,error:staleError}=await db.from("agent_automation_jobs").update({status:"failed",error_message:"Çalışan beklenenden uzun süre yanıt vermedi; aynı kayıt güvenli yeniden denemeye açıldı.",updated_at:new Date().toISOString()}).eq("id",existing.id).eq("status","rendering").select("*").maybeSingle();
     if(staleError)throw staleError;if(staleJob)Object.assign(existing,staleJob);
    }
@@ -537,6 +537,22 @@ export default async function handler(req,res){
    }
   }
   if(path==="automation/reject"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req);if(!b.jobId)return json(res,400,{ok:false,error:"jobId gerekli"});const reason=String(b.reason||"Kullanıcı tarafından reddedildi").slice(0,500);const {data,error}=await supabase().from("agent_automation_jobs").update({status:"rejected",rejection_reason:reason,updated_at:new Date().toISOString()}).eq("id",b.jobId).eq("status","awaiting_approval").select("id,status,rejection_reason").maybeSingle();if(error)throw error;if(!data)return json(res,409,{ok:false,error:"Bu kayıt artık onay beklemiyor"});return json(res,200,{ok:true,job:data});}
+  if(path==="automation/checkpoint"&&req.method==="POST"){
+   if(!requireAutomation(req,res))return;
+   const b=await getBody(req);if(!b.jobId||!b.videoId)return json(res,400,{ok:false,error:"jobId ve videoId gerekli"});
+   const db=supabase(),{data:job,error:jobError}=await db.from("agent_automation_jobs").select("id,content_type,status,long_video_id,long_video_ids,short_video_id,short_video_ids").eq("id",b.jobId).single();
+   if(jobError)throw jobError;
+   if(job.status==="scheduled"||job.status==="published")return json(res,200,{ok:true,alreadyScheduled:true});
+   if(job.status!=="rendering")return json(res,409,{ok:false,error:"Video kontrol noktası yalnızca üretimdeki işlere eklenebilir"});
+   const isLong=job.content_type==="long";
+   const existingIds=isLong?[...(job.long_video_ids||[]),...(job.long_video_id?[job.long_video_id]:[])]:[...(job.short_video_ids||[]),...(job.short_video_id?[job.short_video_id]:[])];
+   const ids=[...new Set([...existingIds,String(b.videoId).slice(0,80)])];
+   if(ids.length>(isLong?1:4))return json(res,409,{ok:false,error:"İş için izin verilen video kimliği sınırı aşıldı"});
+   const patch=isLong?{long_video_id:ids[0],long_video_ids:ids}:{short_video_id:ids[0],short_video_ids:ids};
+   const {data:saved,error:updateError}=await db.from("agent_automation_jobs").update({...patch,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","rendering").select("id,status,long_video_id,long_video_ids,short_video_id,short_video_ids").maybeSingle();
+   if(updateError)throw updateError;if(!saved)return json(res,409,{ok:false,error:"İş başka bir işlem tarafından değiştirildi"});
+   return json(res,200,{ok:true,job:saved,checkpointedVideoId:b.videoId});
+  }
   if(path==="automation/complete"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    const b=await getBody(req);if(!b.jobId)return json(res,400,{ok:false,error:"jobId gerekli"});
