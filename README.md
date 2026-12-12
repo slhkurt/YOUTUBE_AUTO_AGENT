@@ -11,17 +11,17 @@ A zero-budget, approval-gated YouTube workflow for the CRAFTORIA channel.
 - No AI narration, no subtitles/captions, and no added background music.
 - Preserve the source video's original workshop audio.
 - One coherent project and one continuous source recording per main video; no unrelated stock-scene montage.
-- Vertical 9:16 output. Main videos are 5 minutes (regular YouTube videos, not Shorts); the four follow-up Shorts are 60 seconds each.
+- Vertical 9:16 output. Main videos are 4 minutes (regular YouTube videos, not Shorts); the four follow-up Shorts are 60 seconds each.
 - English-first metadata for an international audience.
 
 ## Publishing cycle
 
-- Day 1: one 5-minute main workshop video, scheduled for 19:00 Europe/Istanbul after the user approves it.
+- Day 1: one 4-minute main workshop video, scheduled for 19:00 Europe/Istanbul after the user approves it.
 - Day 2: four 60-second clips extracted from that exact main-video source, scheduled for 12:00, 15:00, 18:00 and 21:00 after approval.
 - Day 3: next main project; repeat.
 - Content pillars rotate across woodworking, metalworking, restoration/repair, creative upcycling and silent workshop ASMR.
 
-The 5-minute source master is passed to the next-day Shorts job using a GitHub Actions artifact with a 7-day retention period. The same footage, project and audio remain consistent across the cycle.
+The 4-minute source master is passed to the next-day Shorts job using a GitHub Actions artifact with a 7-day retention period. The same footage, project and audio remain consistent across the cycle.
 
 ## Footage rights and quality gates
 
