@@ -11,8 +11,7 @@ import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata,
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
 const secret=process.env.AUTOMATION_SECRET;
-const bypass=process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json",...(bypass?{"x-vercel-protection-bypass":bypass}:{})};
+const apiHeaders={"Authorization":"Bearer "+secret,"Content-Type":"application/json"};
 async function fetchWithRetry(url, options = {}, label = "API request") {
  let lastError;
  for (let attempt=1;attempt<=4;attempt++) {
@@ -432,7 +431,7 @@ async function main(){
  if(process.argv.includes("--render-smoke")){await renderSmoke();return;}
  if(process.argv.includes("--craftoria-source-smoke")){await craftoriaSourceSmoke();return;}
  if(process.argv.includes("--craftoria-render-smoke")){await craftoriaRenderSmoke();return;}
- if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
+ if(!base||!secret)throw new Error("APP_BASE_URL ve AUTOMATION_SECRET ayarlanmalı");
  let r,responseText="",data={};
  for(let attempt=0;attempt<4;attempt++){
   r=await fetchWithRetry(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:JSON.stringify({}),signal:AbortSignal.timeout(55000)});
