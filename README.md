@@ -25,12 +25,12 @@ The 4-minute source master is passed to the next-day Shorts job using a GitHub A
 
 ## Footage rights and quality gates
 
-The worker searches Wikimedia Commons and the Internet Archive for reusable workshop video. It accepts only public-domain, CC0, CC BY or CC BY-SA material; it rejects non-commercial and no-derivatives licenses. Every upload description includes the source, creator and license attribution.
+The worker searches Wikimedia Commons and the Internet Archive for reusable workshop video. It accepts only public-domain, CC0 or CC BY material (CC BY-SA is rejected unless compatible channel licensing is explicitly supported); it rejects non-commercial and no-derivatives licenses. Every upload description includes the source, creator and license attribution.
 
 Before upload, the worker requires:
 - A real video file with both video and audio streams.
-- At least 5 minutes of source footage.
-- A 5-minute rendered main video with audio.
+- At least 3 minutes 55 seconds of source footage, with a four-minute rendered output.
+- A four-minute rendered main video with audio.
 - Four distinct 60-second Shorts from the saved master on the following day.
 - Successful YouTube upload and processing verification.
 
