@@ -410,7 +410,7 @@ async function main(){
  }
  if(responseText&&!Object.keys(data).length){throw new Error("Hazırlık API JSON yerine yanıt döndürdü (HTTP "+r.status+"): "+responseText.replace(/\\s+/g," ").slice(0,240));}
  if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error("Hazırlık API isteği başarısız (HTTP "+r.status+"): "+(data.error||"bilinmeyen sunucu hatası"));}
- if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
+ if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}if(data.skipped){console.log("Otomasyon güvenli biçimde atlandı:",data.reason||"başlangıç tarihi henüz gelmedi");return;}
  const {job,script,accessToken,visibility,targetDurationSeconds}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("CRAFTORIA: lisanslı tek kaynak video, doğal atölye sesi, 9:16 kurgu; anlatım/altyazı/müzik eklenmeyecek.");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
