@@ -336,6 +336,21 @@ async function craftoriaSourceSmoke(){
  console.log("Süre:",footage.duration.toFixed(1),"saniye");
  console.log("Kaynak:",footage.sourceUrl);
 }
+async function craftoriaRenderSmoke(){
+ const source=path.join(work,"craftoria-render-source");
+ const footage=await findCraftoriaFootage(["blacksmith working iron forge hammer anvil natural sounds","traditional blacksmith workshop close-up tools no face","blacksmith forge bellows anvil natural workshop audio"],source,probeCraftVideo);
+ console.log("Lisanslı kaynak doğrulandı:",footage.title,footage.license,footage.duration.toFixed(1),"s");
+ const master=path.join(work,"craftoria-smoke-master.mp4");
+ const masterCheck=await renderCraftoriaMaster(source,master,footage.focusMode);
+ console.log("Ana video render testi:",masterCheck.duration.toFixed(1),"s; 720x1280; görüntü + doğal ses");
+ const starts=[0,60,120,180];
+ for(let i=0;i<4;i++){
+  const output=path.join(work,"craftoria-smoke-short-"+(i+1)+".mp4");
+  const check=await renderCraftoriaShort(master,output,starts[i]);
+  console.log("Shorts",i+1,":",check.duration.toFixed(1),"s; görüntü + doğal ses");
+ }
+ console.log("CRAFTORIA TAM RENDER TESTİ BAŞARILI — YouTube yüklemesi yapılmadı.");
+}
 async function runCraftoriaJob({youtube,job,script,contentType}){
  if(contentType==="long"){
   const source=path.join(work,"craftoria-open-license-source");
@@ -398,6 +413,7 @@ async function renderSmoke(){
 async function main(){
  if(process.argv.includes("--render-smoke")){await renderSmoke();return;}
  if(process.argv.includes("--craftoria-source-smoke")){await craftoriaSourceSmoke();return;}
+ if(process.argv.includes("--craftoria-render-smoke")){await craftoriaRenderSmoke();return;}
  if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
  let r,responseText="",data={};
  for(let attempt=0;attempt<2;attempt++){
