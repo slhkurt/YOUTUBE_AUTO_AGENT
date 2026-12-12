@@ -6,6 +6,7 @@ import { google } from "googleapis";
 import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
 import { captionChunks, cleanCaptionText } from "../lib/captions.js";
 import { splitScenesIntoParts } from "../lib/long-video-parts.js";
+import { findCraftoriaFootage } from "../lib/craftoria-media.js";
 import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata, fitYoutubeTitle } from "../lib/youtube-metadata.js";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
@@ -286,7 +287,7 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
  const rawTitle=String(short?(script.short_title||script.title):script.title||"").replace(/[\r\n]+/g," ").replace(/\s+#Shorts$/i,"").trim();const fittedTitle=fitYoutubeTitle(rawTitle,short?91:100);const title=short?(fittedTitle+" #Shorts").slice(0,100):fittedTitle;
  const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
  const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>cleanMetadataText(x)).filter(Boolean))].slice(0,15);const metadataIssues=validateYoutubeMetadata({title,description,tags},{language:script.language||"tr",short});if(metadataIssues.length)throw new Error("Yükleme öncesi SEO metadata kalite kontrolü başarısız: "+metadataIssues.join("; "));
- const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"24",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
+ const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"26",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
  const insertAndVerify=async input=>{
   const id=await insert(input);if(!id)throw new Error("YouTube yüklemesi video kimliği döndürmedi");
   const processing=await waitForYoutubeProcessing(youtube,id);
@@ -307,6 +308,82 @@ async function uploadVideo(youtube,file,script,privacy,short=false){
   return await insertAndVerify(compatible);
  }
 }
+
+async function probeCraftVideo(file){
+ const raw=await capture("ffprobe",["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",file]);
+ const data=JSON.parse(raw),streams=data.streams||[];
+ return {duration:Number(data.format?.duration||0),hasVideo:streams.some(stream=>stream.codec_type==="video"),hasAudio:streams.some(stream=>stream.codec_type==="audio")};
+}
+async function renderCraftoriaMaster(source,destination){
+ await run("ffmpeg",["-y","-i",source,"-t","300","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11[a]","-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-t","300","-movflags","+faststart",destination]);
+ const check=await probeCraftVideo(destination);
+ if(!check.hasVideo||!check.hasAudio||check.duration<299||check.duration>301)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: 5 dakika, görüntü ve doğal ses zorunlu");
+ return check;
+}
+async function renderCraftoriaShort(source,destination,start){
+ await run("ffmpeg",["-y","-ss",String(start),"-i",source,"-t","60","-map","0:v:0","-map","0:a:0","-vf","scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,format=yuv420p","-af","aresample=48000,loudnorm=I=-18:TP=-2:LRA=11","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","160k","-t","60","-movflags","+faststart",destination]);
+ const check=await probeCraftVideo(destination);
+ if(!check.hasVideo||!check.hasAudio||check.duration<59||check.duration>61)throw new Error("CRAFTORIA Shorts kalite kontrolü başarısız: "+destination);
+ return check;
+}
+async function craftoriaSourceSmoke(){
+ const destination=path.join(work,"craftoria-source-smoke");
+ const footage=await findCraftoriaFootage(["woodworking hand tools workshop project","woodworking restoration workshop process","hand plane woodworking workshop"],destination,probeCraftVideo);
+ console.log("CRAFTORIA AÇIK LİSANSLI KAYNAK TESTİ BAŞARILI");
+ console.log("Sağlayıcı:",footage.provider);
+ console.log("Başlık:",footage.title);
+ console.log("Lisans:",footage.license);
+ console.log("Süre:",footage.duration.toFixed(1),"saniye");
+ console.log("Kaynak:",footage.sourceUrl);
+}
+async function runCraftoriaJob({youtube,job,script,contentType}){
+ if(contentType==="long"){
+  const source=path.join(work,"craftoria-open-license-source");
+  const footage=await findCraftoriaFootage(script.footage_queries,source,probeCraftVideo);
+  console.log("Lisanslı atölye kaynağı bulundu:",footage.provider,footage.title,footage.license);
+  const master=path.join(work,"craftoria-master.mp4");
+  await renderCraftoriaMaster(source,master);
+  script.footage_attribution=footage.attribution;
+  script.footage_source_url=footage.sourceUrl;
+  script.footage_provider=footage.provider;
+  const uploadScript={...script,description:(script.description||"")+"\n\nOpen-license footage attribution:\n"+footage.attribution};
+  const thumb=path.join(work,"craftoria-thumbnail.jpg"),thumbText=path.join(work,"craftoria-thumbnail.txt");
+  try{
+   await fs.writeFile(thumbText,String(script.thumbnail_text||"CRAFT PROJECT").replace(/[\\r\\n:]/g," ").slice(0,50));
+   await run("ffmpeg",["-y","-ss","35","-i",source,"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+thumbText+":expansion=none:fontcolor=white:fontsize=66:box=1:boxcolor=black@0.62:boxborderw=24:x=(w-text_w)/2:y=h-text_h-55","-frames:v","1",thumb]);
+  }catch(error){console.warn("CRAFTORIA thumbnail render skipped:",String(error.message||error).slice(0,180));}
+  const id=await uploadVideo(youtube,master,uploadScript,"unlisted",false);
+  if(await fs.stat(thumb).then(()=>true).catch(()=>false)){try{await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(error){console.warn("YouTube custom thumbnail unavailable; uploaded video remains safe:",String(error.message||error).slice(0,160));}}
+  const artifactPath=process.env.RUNNER_TEMP?path.join(process.env.RUNNER_TEMP,"craftoria-master.mp4"):path.join(os.tmpdir(),"craftoria-master.mp4");
+  await fs.copyFile(master,artifactPath);
+  const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:id,longVideoIds:[id],scriptJson:script})});
+  const result=await done.json().catch(()=>({}));
+  if(!done.ok)throw new Error(result.error||"CRAFTORIA ana video kaydı tamamlanamadı");
+  console.log("CRAFTORIA ana video liste dışı yüklendi, işlendi ve onay kuyruğuna alındı:",id);
+  console.log("Kaynak lisansı ve Shorts üretim dosyası güvenli biçimde saklandı.");
+  return;
+ }
+ const source=process.env.CRAFTORIA_SOURCE_VIDEO_PATH||"";
+ if(!source||!(await fs.stat(source).then(stat=>stat.isFile()).catch(()=>false)))throw new Error("Önceki CRAFTORIA ana video dosyası bulunamadı; dört Shorts üretilmedi ve yüklenmedi.");
+ const sourceCheck=await probeCraftVideo(source);
+ if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<299)throw new Error("Önceki CRAFTORIA ana video dosyası bozuk veya eksik; Shorts yüklemesi durduruldu.");
+ const items=script.short_videos||[];
+ if(items.length!==4)throw new Error("CRAFTORIA Shorts paketi dört video içermiyor");
+ const starts=[12,78,144,210],ids=[];
+ for(let i=0;i<4;i++){
+  const item=items[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");
+  await renderCraftoriaShort(source,file,starts[i]);
+  const payload={...script,title:item.title,description:(item.description||"")+"\n\nOpen-license footage attribution:\n"+(script.footage_attribution||script.footage_source_url||"Source footage is credited in the related main video."),short_title:item.title,short_description:item.description,tags:item.tags||script.tags||[]};
+  const id=await uploadVideo(youtube,file,payload,"unlisted",true);
+  ids.push(id);
+  console.log("CRAFTORIA Shorts",i+1,"liste dışı yüklendi:",id);
+ }
+ const done=await fetch(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
+ const result=await done.json().catch(()=>({}));
+ if(!done.ok)throw new Error(result.error||"CRAFTORIA Shorts kayıtları tamamlanamadı");
+ console.log("Dört CRAFTORIA Shorts liste dışı yüklendi ve kullanıcı onayına bırakıldı:",ids.join(", "));
+}
+
 async function renderSmoke(){
  const scenes=[{narration:"Bu, Android üzerinde çalışan yerel bir video üretim denemesidir. Bu test YouTube hesabına bağlanmaz ve hiçbir video yüklemez.",visual_query:""},{narration:"Seslendirme, altyazı, FFmpeg birleştirme ve gerçek video süresi kontrol ediliyor. Test tamamlandığında dosya cihazın ana dizinine kaydedilecek.",visual_query:""}];
  const result=await render(scenes,"long","tr","Yerel render testi",new Set(),{allowRemoteImages:false,smoke:true,proceduralImages:true});
@@ -316,6 +393,7 @@ async function renderSmoke(){
 }
 async function main(){
  if(process.argv.includes("--render-smoke")){await renderSmoke();return;}
+ if(process.argv.includes("--craftoria-source-smoke")){await craftoriaSourceSmoke();return;}
  if(!base||!secret||!bypass)throw new Error("APP_BASE_URL, AUTOMATION_SECRET ve VERCEL_AUTOMATION_BYPASS_SECRET ayarlanmalı");
  let kaggleResearch=[];
  if(process.env.KAGGLE_RESEARCH_PATH){try{const parsed=JSON.parse(await fs.readFile(process.env.KAGGLE_RESEARCH_PATH,"utf8"));if(Array.isArray(parsed))kaggleResearch=parsed.slice(0,24);}catch(error){console.warn("Kaggle araştırma metadata dosyası okunamadı; mevcut YouTube araştırmasıyla devam edilecek:",String(error.message||error).slice(0,160));}}
@@ -336,6 +414,7 @@ async function main(){
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
+  if(script.format==="craftoria-v1"){await runCraftoriaJob({youtube,job,script,contentType:data.contentType});return;}
   if(data.contentType==="long"){
    let completed=false;
    for(let attempt=0;attempt<4;attempt++){
