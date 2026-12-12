@@ -396,8 +396,9 @@ export default async function handler(req,res){
    if(!CRAFTORIA_PIPELINE_READY)return json(res,503,{ok:false,error:"CRAFTORIA kaynak video kalite testi tamamlanmadı; üretim güvenlik nedeniyle kilitli."});
    const db=supabase(),{data:settings,error:se}=await db.from("agent_automation_settings").select("*").eq("id",true).single();
    if(se)throw se;if(!settings.enabled)return json(res,409,{ok:false,error:"Otomasyon panelden etkinleştirilmemiş"});
+   const date=today();if(settings.schedule_start_date&&date<String(settings.schedule_start_date))return json(res,200,{ok:true,skipped:true,reason:"CRAFTORIA başlangıç tarihi henüz gelmedi: "+settings.schedule_start_date});
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"Önce YouTube kanalını bağlayın"});
-   const date=today(),start=new Date(String(settings.schedule_start_date||date)+"T00:00:00Z"),todayUtc=new Date(date+"T00:00:00Z");
+   const start=new Date(String(settings.schedule_start_date||date)+"T00:00:00Z"),todayUtc=new Date(date+"T00:00:00Z");
    const cycleDay=Math.max(0,Math.floor((todayUtc-start)/86400000));let contentType=cycleDay%2===0?"long":"shorts";
    const cycleIndex=Math.floor(cycleDay/2);
    const language=settings.language_mode==="alternating"?(cycleIndex%2===0?"tr":"en"):(settings.language_mode==="en"?"en":"tr");
