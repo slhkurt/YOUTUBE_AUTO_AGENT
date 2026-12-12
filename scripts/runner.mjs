@@ -314,8 +314,9 @@ async function probeCraftVideo(file){
  const data=JSON.parse(raw),streams=data.streams||[];
  return {duration:Number(data.format?.duration||0),hasVideo:streams.some(stream=>stream.codec_type==="video"),hasAudio:streams.some(stream=>stream.codec_type==="audio")};
 }
-async function renderCraftoriaMaster(source,destination){
- await run("ffmpeg",["-y","-i",source,"-t","300","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11[a]","-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-t","300","-movflags","+faststart",destination]);
+async function renderCraftoriaMaster(source,destination,focusMode){
+ if(focusMode==="center-portrait")await run("ffmpeg",["-y","-i",source,"-t","300","-vf","crop=ih*0.5625:ih:(iw-ow)/2:0,scale=720:1280,setsar=1,fps=30,format=yuv420p","-af","aresample=48000,loudnorm=I=-18:TP=-2:LRA=11","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-t","300","-movflags","+faststart",destination]);
+ else await run("ffmpeg",["-y","-i",source,"-t","300","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11[a]","-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-t","300","-movflags","+faststart",destination]);
  const check=await probeCraftVideo(destination);
  if(!check.hasVideo||!check.hasAudio||check.duration<299||check.duration>301)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: 5 dakika, görüntü ve doğal ses zorunlu");
  return check;
@@ -328,7 +329,7 @@ async function renderCraftoriaShort(source,destination,start){
 }
 async function craftoriaSourceSmoke(){
  const destination=path.join(work,"craftoria-source-smoke");
- const footage=await findCraftoriaFootage(["woodworking hand tools workshop project","woodworking restoration workshop process","hand plane woodworking workshop"],destination,probeCraftVideo);
+ const footage=await findCraftoriaFootage(["blacksmith forging steel workshop hands only no face","blacksmith forging knife natural workshop sound","forging metal hand tools close up"],destination,probeCraftVideo);
  console.log("CRAFTORIA AÇIK LİSANSLI KAYNAK TESTİ BAŞARILI");
  console.log("Sağlayıcı:",footage.provider);
  console.log("Başlık:",footage.title);
@@ -342,7 +343,7 @@ async function runCraftoriaJob({youtube,job,script,contentType}){
   const footage=await findCraftoriaFootage(script.footage_queries,source,probeCraftVideo);
   console.log("Lisanslı atölye kaynağı bulundu:",footage.provider,footage.title,footage.license);
   const master=path.join(work,"craftoria-master.mp4");
-  await renderCraftoriaMaster(source,master);
+  await renderCraftoriaMaster(source,master,footage.focusMode);
   script.footage_attribution=footage.attribution;
   script.footage_source_url=footage.sourceUrl;
   script.footage_provider=footage.provider;
