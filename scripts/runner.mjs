@@ -328,7 +328,7 @@ async function renderCraftoriaShort(source,destination,start){
 }
 async function craftoriaSourceSmoke(){
  const destination=path.join(work,"craftoria-source-smoke");
- const footage=await findCraftoriaFootage(["blacksmith working iron forge hammer anvil natural sounds","traditional blacksmith workshop close-up tools no face","blacksmith forge bellows anvil natural workshop audio"],destination,probeCraftVideo);
+ const footage=await findCraftoriaFootage(["woodworking hand tools workshop pole carving natural sound","power carving wooden pole circular hand saw workshop","wood carving hands tools close-up natural workshop audio"],destination,probeCraftVideo);
  console.log("CRAFTORIA AÇIK LİSANSLI KAYNAK TESTİ BAŞARILI");
  console.log("Sağlayıcı:",footage.provider);
  console.log("Başlık:",footage.title);
@@ -338,7 +338,7 @@ async function craftoriaSourceSmoke(){
 }
 async function craftoriaRenderSmoke(){
  const source=path.join(work,"craftoria-render-source");
- const footage=await findCraftoriaFootage(["blacksmith working iron forge hammer anvil natural sounds","traditional blacksmith workshop close-up tools no face","blacksmith forge bellows anvil natural workshop audio"],source,probeCraftVideo);
+ const footage=await findCraftoriaFootage(["woodworking hand tools workshop pole carving natural sound","power carving wooden pole circular hand saw workshop","wood carving hands tools close-up natural workshop audio"],source,probeCraftVideo);
  console.log("Lisanslı kaynak doğrulandı:",footage.title,footage.license,footage.duration.toFixed(1),"s");
  const master=path.join(work,"craftoria-smoke-master.mp4");
  const masterCheck=await renderCraftoriaMaster(source,master,footage.focusMode);
