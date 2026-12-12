@@ -2,23 +2,14 @@ name: Cloud video worker
 
 on:
   schedule:
-    - cron: "17 7 * * *" # 10:17 Europe/Istanbul; offset from peak-hour scheduling
+    - cron: "17 7-15 * * *" # Saatlik yedek denemeler: 10:17–18:17 Europe/Istanbul
   workflow_dispatch:
     inputs:
       run_worker:
-        description: "CRAFTORIA videosunu üretip liste dışı yükle; kullanıcı onayı bekle"
+        description: "CRAFTORIA videosunu üret ve planlanan saatte otomatik herkese açık yayınla"
         required: false
         type: boolean
         default: true
-  workflow_call:
-    inputs:
-      run_worker:
-        required: false
-        type: boolean
-        default: false
-    secrets:
-      AUTOMATION_SECRET:
-        required: true
 
 permissions:
   contents: read
@@ -31,7 +22,7 @@ concurrency:
 jobs:
   render-and-upload:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 120
     env:
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
@@ -68,14 +59,23 @@ jobs:
             console.error("Otomasyon durumu doğrulanamadı:", response.status, data.error || "");
             process.exit(1);
           }
-          const outputLine = "enabled=" + String(Boolean(data.enabled && data.craftoriaPipelineReady)) + "\n";
-          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, outputLine));
-          console.log(data.enabled && data.craftoriaPipelineReady ? "CRAFTORIA hattı hazır ve açık; bulut üretim adımları hazırlanacak." : "Otomasyon kapalı veya CRAFTORIA kalite kilidi etkin; maliyetli adımlar atlanacak.");
+          if (!data.enabled || !data.craftoriaPipelineReady || data.visibility !== "public") {
+            console.error("CRAFTORIA üretim kilidi: enabled, kalite hattı ve public görünürlük aynı anda doğrulanmalı.", {
+              enabled: data.enabled, pipelineReady: data.craftoriaPipelineReady, visibility: data.visibility
+            });
+            process.exit(1);
+          }
+          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\\n"));
+          console.log("CRAFTORIA hattı açık; otomatik herkese açık yayın hazır.");
           NODE
       - name: Install video tools
         if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
         run: |
-          sudo apt-get update
+          for attempt in 1 2 3; do
+            sudo apt-get update && break
+            if [ "$attempt" -eq 3 ]; then echo "::error::APT paket listesi üç denemede indirilemedi"; exit 1; fi
+            sleep $((attempt * 20))
+          done
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
@@ -135,9 +135,19 @@ jobs:
         if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true')
         env:
           CRAFTORIA_SOURCE_VIDEO_PATH: ${{ runner.temp }}/craftoria-master.mp4
-        run: node scripts/runner.mjs
+        timeout-minutes: 110
+        run: |
+          for attempt in 1 2 3; do
+            echo "CRAFTORIA üretim denemesi $attempt/3"
+            node scripts/runner.mjs && exit 0
+            code=$?
+            if [ "$attempt" -eq 3 ]; then exit "$code"; fi
+            echo "Üretim denemesi başarısız (exit $code); güvenli API idempotency kontrolüyle yeniden denenecek."
+            sleep $((attempt * 60))
+          done
+          exit 1
       - name: Save CRAFTORIA master for next-day Shorts
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: craftoria-master-latest
