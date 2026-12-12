@@ -180,15 +180,15 @@ Choose one feasible, visually satisfying project/process that can be represented
 Return this JSON schema:
 {"format":"craftoria-v1","topic":string,"title":string,"description":string,"tags":string[],"thumbnail_text":string,"project_summary":string,"footage_queries":string[],"visual_consistency":string,"short_videos":[{"title":string,"description":string,"tags":string[]} x4]}.
 Requirements:
-- Title: fluent, natural English, under 95 characters, specific project/process first, no emojis or clickbait.
-- Description: English first, then a concise Turkish paragraph; describe exactly what viewers see and hear, include a transparent note that footage is sourced from an open-license archive and credited below, and finish with 4-6 relevant hashtags. Do not say "we made this" or imply footage was recorded by CRAFTORIA.
+- Title: bilingual and formatted exactly as "Türkçe başlık | English title", total under 95 characters, at least 35 characters, specific project/process first, natural in both languages, no emojis or clickbait.
+- Description: at least 450 characters and at least 6 complete explanatory sentences (at least 3 Turkish and 3 English). Include the exact section labels "Türkçe:" and "English:". Describe exactly what viewers see and hear in both languages. Include a transparent note in both languages that footage is sourced from an open-license archive and credited below. End with exactly 6 relevant hashtags: 3 Turkish topic-specific hashtags and 3 English topic-specific hashtags. Do not say "we made this" or imply footage was recorded by CRAFTORIA. Do not add any other hashtags.
 - Tags: 8-12 relevant English search phrases, no generic viral/fyp tags.
 - Thumbnail text: 2-4 short English words, high contrast and accurately tied to the project.
 - footage_queries: 4-6 distinct, concrete English search phrases that all refer to the SAME project, materials, tools and workbench. Prefer terms such as "woodworking hand plane restoration workshop video" or "blacksmith forging steel hook workshop video". No vague words like satisfying alone.
 - project_summary: explain the visible sequence and materials, not invented facts.
 - visual_consistency: state the exact same project, materials, tools and workbench must persist throughout.
 - short_videos: exactly 4 distinct clip titles/descriptions/tags, each describing a different moment from this SAME project. No narration, no subtitles, no background music.
-No unsupported claims, no copyrighted text, no celebrity names. Return JSON only.`;
+No unsupported claims, no copyrighted text, no celebrity names. Return JSON only. Before returning, verify the title has exactly one | separator, the description contains both required section labels and exactly six hashtags, and all metadata is valid.`;
  const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
  let lastError="";
  for(const model of modelList){
