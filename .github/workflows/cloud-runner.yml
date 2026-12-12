@@ -73,30 +73,30 @@ jobs:
           console.log(data.enabled && data.craftoriaPipelineReady ? "CRAFTORIA hattı hazır ve açık; bulut üretim adımları hazırlanacak." : "Otomasyon kapalı veya CRAFTORIA kalite kilidi etkin; maliyetli adımlar atlanacak.");
           NODE
       - name: Install video tools
-        if: github.event_name == 'workflow_dispatch' || ((github.event_name == 'schedule' || github.event_name == 'workflow_call') && steps.automation.outputs.enabled == 'true')
+        if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
       - name: Install application dependencies
-        if: github.event_name == 'workflow_dispatch' || ((github.event_name == 'schedule' || github.event_name == 'workflow_call') && steps.automation.outputs.enabled == 'true')
+        if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
         run: npm install --omit=dev
       - name: Verify code and caption regression tests
-        if: github.event_name == 'workflow_dispatch' || ((github.event_name == 'schedule' || github.event_name == 'workflow_call') && steps.automation.outputs.enabled == 'true')
+        if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
         run: |
           npm run check
           npm test
       - name: Verify open-license CRAFTORIA workshop footage source
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call'
+        if: inputs.run_worker || github.event_name == 'workflow_dispatch'
         run: node scripts/runner.mjs --craftoria-source-smoke
       - name: Validate worker configuration
-        if: github.event_name == 'workflow_dispatch' || ((github.event_name == 'schedule' || github.event_name == 'workflow_call') && steps.automation.outputs.enabled == 'true')
+        if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
         run: |
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
       - name: Locate previous successful CRAFTORIA master artifact
-        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || ((github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.run_worker && steps.automation.outputs.enabled == 'true')
+        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true')
         id: previous_master
         env:
           GH_TOKEN: ${{ github.token }}
