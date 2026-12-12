@@ -87,7 +87,7 @@ jobs:
           if (!runsResponse.ok) throw new Error("Cloud worker run listesi okunamadı: HTTP " + runsResponse.status);
           const { workflow_runs = [] } = await runsResponse.json();
           const now = Date.now();
-          const transient = /fetch failed|network error|network timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|socket hang up|HTTP (408|425|429|500|502|503|504)|temporarily unavailable|connection reset|timed out/i;
+          const transient = /fetch failed|network error|network timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|socket hang up|HTTP (408|425|429|500|502|503|504)|temporarily unavailable|connection reset|timed out|model is overloaded|overloaded|high demand|resource exhausted|rate limit/i;
           for (const run of workflow_runs) {
             if (run.status !== "completed" || run.conclusion !== "failure") continue;
             if (Number(run.run_attempt || 1) >= 3) continue;
