@@ -84,18 +84,19 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: craftoria-master-latest
-          path: \${{ runner.temp }}
+          path: ${{ runner.temp }}
         continue-on-error: true
       - name: Run cloud worker
         if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
         env:
-          CRAFTORIA_SOURCE_VIDEO_PATH: \${{ runner.temp }}/craftoria-master.mp4
+          CRAFTORIA_SOURCE_VIDEO_PATH: ${{ runner.temp }}/craftoria-master.mp4
         run: node scripts/runner.mjs
       - name: Save CRAFTORIA master for next-day Shorts
-        if: success() && hashFiles(format('{0}/craftoria-master.mp4', runner.temp)) != ''
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: craftoria-master-latest
-          path: \${{ runner.temp }}/craftoria-master.mp4
+          path: ${{ runner.temp }}/craftoria-master.mp4
           retention-days: 7
           overwrite: true
+          if-no-files-found: ignore
