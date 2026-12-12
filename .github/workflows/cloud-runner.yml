@@ -61,7 +61,7 @@ jobs:
           await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, outputLine));
           console.log(data.enabled ? "Otomasyon açık; bulut üretim adımları hazırlanacak." : "Otomasyon kapalı; zamanlanmış çalışmada maliyetli adımlar atlanacak.");
           NODE
-      # One-time migration cleanup: privatize all four Voyager-era Shorts via an unlisted-to-private transition before CRAFTORIA begins.
+      # One-time migration cleanup: move all four Voyager-era Shorts to unlisted and verify channel ownership before CRAFTORIA begins.
       - name: Cancel legacy CRAFTORIA-predecessor Shorts
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cancel-duplicate-long]')
         run: |
