@@ -338,20 +338,21 @@ async function uploadVideo(youtube,file,script,privacy,short=false,onUploaded){
 
 async function probeCraftVideo(file){
  const raw=await capture("ffprobe",["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",file]);
- const data=JSON.parse(raw),streams=data.streams||[];
- return {duration:Number(data.format?.duration||0),hasVideo:streams.some(stream=>stream.codec_type==="video"),hasAudio:streams.some(stream=>stream.codec_type==="audio")};
+ const data=JSON.parse(raw),streams=data.streams||[],video=streams.find(stream=>stream.codec_type==="video");
+ const width=Number(video?.width||0),height=Number(video?.height||0);
+ return {duration:Number(data.format?.duration||0),hasVideo:Boolean(video),hasAudio:streams.some(stream=>stream.codec_type==="audio"),width,height,aspectRatio:height?width/height:0};
 }
 async function renderCraftoriaMaster(source,destination,focusMode){
- if(focusMode==="center-portrait")await run("ffmpeg",["-y","-i",source,"-t","240","-vf","crop=ih*0.5625:ih:(iw-ow)/2:0,scale=720:1280,tpad=stop_mode=clone:stop_duration=4,setsar=1,fps=30,format=yuv420p","-af","aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-t","240","-movflags","+faststart",destination]);
- else await run("ffmpeg",["-y","-i",source,"-t","240","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,tpad=stop_mode=clone:stop_duration=4,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4[a]","-map","[v]","-map","[a]","-t","240","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-movflags","+faststart",destination]);
+ // Main videos are landscape 16:9; Shorts are derived separately in portrait 9:16.
+ await run("ffmpeg",["-y","-i",source,"-t","240","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,boxblur=18:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=1280:720:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,tpad=stop_mode=clone:stop_duration=4,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4[a]","-map","[v]","-map","[a]","-t","240","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-movflags","+faststart",destination]);
  const check=await probeCraftVideo(destination);
- if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: dört dakika, görüntü ve doğal ses zorunlu");
+ if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241||Math.abs(check.aspectRatio-16/9)>0.02)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: 4 dakika, 16:9 yatay görüntü ve doğal ses zorunlu");
  return check;
 }
 async function renderCraftoriaShort(source,destination,start){
  await run("ffmpeg",["-y","-ss",String(start),"-i",source,"-t","60","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11[a]","-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","160k","-t","60","-movflags","+faststart",destination]);
  const check=await probeCraftVideo(destination);
- if(!check.hasVideo||!check.hasAudio||check.duration<59||check.duration>61)throw new Error("CRAFTORIA Shorts kalite kontrolü başarısız: "+destination);
+ if(!check.hasVideo||!check.hasAudio||check.duration<59||check.duration>61||Math.abs(check.aspectRatio-9/16)>0.02)throw new Error("CRAFTORIA Shorts kalite kontrolü başarısız: 60 saniye, 9:16 dikey görüntü ve doğal ses zorunlu: "+destination);
  return check;
 }
 async function craftoriaSourceSmoke(){
