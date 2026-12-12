@@ -303,10 +303,19 @@ export default async function handler(req,res){
    const forcePrivate=b.forcePrivate===true;
    const preservedPublicVideoIds=forcePrivate?[]:ids.filter(id=>id!==sourceVideoId&&videoMap.get(id).status?.privacyStatus==="public");
    const cancelIds=ids.filter(id=>id!==sourceVideoId&&(forcePrivate||videoMap.get(id).status?.privacyStatus!=="public"));
-   for(const id of cancelIds)await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});
+   let verified=[];
    if(cancelIds.length){
-    const verify=await yt.videos.list({part:["snippet","status"],id:cancelIds}),verified=verify.data.items||[];
-    if(verified.length!==cancelIds.length||verified.some(video=>video.status?.privacyStatus!=="unlisted"))throw new Error("Eski planlı videolar liste dışı duruma geçirilemedi; kayıt güvenlik nedeniyle korunuyor");
+    for(let attempt=0;attempt<3;attempt++){
+     for(const id of cancelIds)await yt.videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});
+     await new Promise(resolve=>setTimeout(resolve,1200));
+     const verify=await yt.videos.list({part:["snippet","status"],id:cancelIds});
+     verified=verify.data.items||[];
+     if(verified.length===cancelIds.length&&verified.every(video=>video.status?.privacyStatus==="unlisted"))break;
+    }
+    if(verified.length!==cancelIds.length||verified.some(video=>video.status?.privacyStatus!=="unlisted")){
+     const diagnostics=verified.map(video=>({id:video.id,privacyStatus:video.status?.privacyStatus||null,hasPublishAt:Boolean(video.status?.publishAt)}));
+     throw new Error("Eski planlı videoların liste dışı durumu doğrulanamadı; kayıt korunuyor. Kontrol: "+JSON.stringify({expected:cancelIds.length,found:verified.length,videos:diagnostics}));
+    }
    }
    if(!isLong){
     const retained=preservedPublicVideoIds;
