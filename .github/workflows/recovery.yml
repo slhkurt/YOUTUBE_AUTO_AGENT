@@ -120,7 +120,6 @@ jobs:
               } finally {
                 await fs.rm(tempDir, { recursive: true, force: true });
               }
-              if (transient.test(logs)) { shouldRetry = true; break; }
             }
             if (!shouldRetry) continue;
             const retryResponse = await fetch(base + "/actions/runs/" + run.id + "/rerun-failed-jobs", { method: "POST", headers });
