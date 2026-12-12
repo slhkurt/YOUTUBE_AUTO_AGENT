@@ -321,10 +321,6 @@ async function renderCraftoriaMaster(source,destination,focusMode){
  if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: dört dakika, görüntü ve doğal ses zorunlu");
  return check;
 }
- const check=await probeCraftVideo(destination);
- if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: dört dakika, görüntü ve doğal ses zorunlu");
- return check;
-}
 async function renderCraftoriaShort(source,destination,start){
  await run("ffmpeg",["-y","-ss",String(start),"-i",source,"-t","60","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11[a]","-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","160k","-t","60","-movflags","+faststart",destination]);
  const check=await probeCraftVideo(destination);
