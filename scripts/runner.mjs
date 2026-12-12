@@ -302,6 +302,10 @@ async function render(scenes,aspect,language,title,attributions,options={}){
 async function checkpointUploadedVideo(jobId,videoId){
  const response=await fetchWithRetry(base+"/api/automation/checkpoint",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId,videoId})},"YouTube upload checkpoint");
  const result=await response.json().catch(()=>({}));
+ if(response.status===404){
+  console.warn("Üretim API'sinde anlık kontrol noktası henüz dağıtılmamış; yüklenen kimlik iş sonu kaydında saklanacak.");
+  return {ok:false,checkpointUnavailable:true};
+ }
  if(!response.ok)throw new Error(result.error||"Yüklenen video kimliği güvenli biçimde kaydedilemedi");
  return result;
 }
