@@ -2,7 +2,7 @@ name: Cloud video worker
 
 on:
   schedule:
-    - cron: "17 7-15 * * *" # Saatlik yedek denemeler: 10:17–18:17 Europe/Istanbul
+    - cron: "17 7 * * *" # Ana günlük başlatma: 10:17 Europe/Istanbul; watchdog gerektiğinde yeniden dener
   workflow_dispatch:
     inputs:
       run_worker:
