@@ -320,8 +320,16 @@ async function main(){
  let kaggleResearch=[];
  if(process.env.KAGGLE_RESEARCH_PATH){try{const parsed=JSON.parse(await fs.readFile(process.env.KAGGLE_RESEARCH_PATH,"utf8"));if(Array.isArray(parsed))kaggleResearch=parsed.slice(0,24);}catch(error){console.warn("Kaggle araştırma metadata dosyası okunamadı; mevcut YouTube araştırmasıyla devam edilecek:",String(error.message||error).slice(0,160));}}
  console.log("Kaggle araştırma metadata kaydı:",kaggleResearch.length);
- const r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:JSON.stringify({kaggleResearch}),signal:AbortSignal.timeout(55000)});
- const responseText=await r.text();let data={};try{data=responseText?JSON.parse(responseText):{};}catch{throw new Error("Hazırlık API JSON yerine yanıt döndürdü (HTTP "+r.status+"): "+responseText.replace(/\\s+/g," ").slice(0,240));}
+ let r,responseText="",data={};
+ for(let attempt=0;attempt<2;attempt++){
+  r=await fetch(base+"/api/automation/prepare",{method:"POST",headers:apiHeaders,body:JSON.stringify({kaggleResearch}),signal:AbortSignal.timeout(55000)});
+  responseText=await r.text();
+  try{data=responseText?JSON.parse(responseText):{};}catch{data={};}
+  if(r.ok||![429,500,502,503,504].includes(r.status)||attempt===1)break;
+  console.warn("Hazırlık API geçici HTTP hatası:",r.status,"; güvenli tekrar deneniyor (",attempt+1,"/2).");
+  await new Promise(resolve=>setTimeout(resolve,4000));
+ }
+ if(responseText&&!Object.keys(data).length){throw new Error("Hazırlık API JSON yerine yanıt döndürdü (HTTP "+r.status+"): "+responseText.replace(/\\s+/g," ").slice(0,240));}
  if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error("Hazırlık API isteği başarısız (HTTP "+r.status+"): "+(data.error||"bilinmeyen sunucu hatası"));}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}
  const {job,script,accessToken,visibility,targetDurationSeconds}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("Ücretsiz Wikimedia/NASA görselleri, sahneye özel altyazılar ve özgün arka plan müziği kullanılacak.");script.language=job.language;
