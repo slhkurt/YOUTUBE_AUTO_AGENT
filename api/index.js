@@ -427,6 +427,7 @@ export default async function handler(req,res){
       if(video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı YouTube kanalına ait değil: "+ids[i]);
       if(video.status?.privacyStatus!=="public"){
        if(["rejected","failed","deleted"].includes(video.status?.uploadStatus)||["failed","terminated"].includes(video.processingDetails?.processingStatus)||video.status?.rejectionReason)throw new Error("YouTube videoyu yayın için reddetti: "+ids[i]);
+       if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("Video YouTube tarafında hâlâ işleniyor; özel durumda bırakıldı ve sonraki 15 dakikalık kontrolde yeniden denenecek: "+ids[i]);
        const update=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"public"}}});
        if(update.data.status?.privacyStatus!=="public")throw new Error("Yayın durumu doğrulanamadı: "+ids[i]);
       }
@@ -619,7 +620,7 @@ export default async function handler(req,res){
    }catch(e){
     const rollbackErrors=[];
     for(const id of scheduledIds){
-     try{const {client:rollbackClient}=await freshAccessToken(connection);await google.youtube({version:"v3",auth:rollbackClient}).videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"unlisted"}}});}
+     try{const {client:rollbackClient}=await freshAccessToken(connection);await google.youtube({version:"v3",auth:rollbackClient}).videos.update({part:["status"],requestBody:{id,status:{privacyStatus:"private"}}});}
      catch(rollbackError){rollbackErrors.push(String(rollbackError.message||rollbackError).slice(0,160));}
     }
     const message=String(e.message||"Yükleme doğrulaması başarısız")+(rollbackErrors.length?"; geri alma uyarısı: "+rollbackErrors.join("; "):"");
