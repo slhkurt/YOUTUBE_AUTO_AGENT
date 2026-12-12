@@ -189,14 +189,24 @@ Requirements:
 - visual_consistency: state the exact same project, materials, tools and workbench must persist throughout.
 - short_videos: exactly 4 distinct clip titles/descriptions/tags, each describing a different moment from this SAME project. No narration, no subtitles, no background music.
 No unsupported claims, no copyrighted text, no celebrity names. Return JSON only. Before returning, verify the title has exactly one | separator, the description contains both required section labels and exactly six hashtags, and all metadata is valid.`;
- const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
+ const configuredModel=String(process.env.GEMINI_MODEL||"").trim();
+ const preferredModel=/^gemini-3\./i.test(configuredModel)?configuredModel:"gemini-3.5-flash-lite";
+ const modelList=[...new Set([preferredModel,"gemini-3.1-flash-lite","gemini-3.8-flash"])];
+ const generationDeadline=Date.now()+40000;
  let lastError="";
  for(const model of modelList){
+  const remainingMs=generationDeadline-Date.now();
+  if(remainingMs<1500)break;
   try{
    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
-   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:3500}},),signal:AbortSignal.timeout(25000)});
+   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:3500}}),signal:AbortSignal.timeout(Math.min(14000,remainingMs))});
    const payload=await response.json().catch(()=>({}));
-   if(!response.ok){lastError=String(payload.error?.message||"Gemini HTTP "+response.status);continue;}
+   if(!response.ok){
+    lastError=String(payload.error?.message||"Gemini HTTP "+response.status);
+    const retryable=[404,408,425,429,500,502,503,504].includes(response.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);
+    if(!retryable)break;
+    continue;
+   }
    const parsed=parseGeminiJson(payload.candidates?.[0]?.content?.parts?.map(part=>part.text||"").join("")||"");
    parsed.format="craftoria-v1";
    parsed.title=fitYoutubeTitle(parsed.title,95);
@@ -210,7 +220,7 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
    const issues=validateYoutubeMetadata(parsed,{language:"en",short:false});
    if(issues.length)throw new Error("CRAFTORIA metadata validation failed: "+issues.join("; "));
    return parsed;
-  }catch(error){lastError=String(error.message||error).slice(0,300);console.warn("CRAFTORIA brief generation attempt failed:",model,lastError);}
+  }catch(error){lastError=String(error.message||error).slice(0,300);console.warn("CRAFTORIA brief generation attempt failed:",model,lastError);if(Date.now()>=generationDeadline)break;}
  }
  throw new Error("CRAFTORIA project brief could not be generated: "+lastError);
 }
