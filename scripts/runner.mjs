@@ -368,7 +368,7 @@ async function craftoriaRenderSmoke(){
  }
  console.log("CRAFTORIA TAM RENDER TESTİ BAŞARILI — YouTube yüklemesi yapılmadı.");
 }
-async function runCraftoriaJob({youtube,job,script,contentType}){
+async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoIds=[],resumeShortVideoIds=[]}){
  if(contentType==="long"){
   const source=path.join(work,"craftoria-open-license-source");
   const footage=await findCraftoriaFootage(script.footage_queries,source,probeCraftVideo);
@@ -384,7 +384,7 @@ async function runCraftoriaJob({youtube,job,script,contentType}){
    await fs.writeFile(thumbText,String(script.thumbnail_text||"CRAFT PROJECT").replace(/[\\r\\n:]/g," ").slice(0,50));
    await run("ffmpeg",["-y","-ss","35","-i",source,"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,drawtext=fontfile="+font+":textfile="+thumbText+":expansion=none:fontcolor=white:fontsize=66:box=1:boxcolor=black@0.62:boxborderw=24:x=(w-text_w)/2:y=h-text_h-55","-frames:v","1",thumb]);
   }catch(error){console.warn("CRAFTORIA thumbnail render skipped:",String(error.message||error).slice(0,180));}
-  const id=await uploadVideo(youtube,master,uploadScript,"private",false);
+  const id=resumeLongVideoIds[0]||await uploadVideo(youtube,master,uploadScript,"private",false);
   try{
    if(await fs.stat(thumb).then(()=>true).catch(()=>false)){try{await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(error){console.warn("YouTube custom thumbnail unavailable; uploaded video remains safe:",String(error.message||error).slice(0,160));}}
    const artifactPath=process.env.RUNNER_TEMP?path.join(process.env.RUNNER_TEMP,"craftoria-master.mp4"):path.join(os.tmpdir(),"craftoria-master.mp4");
@@ -413,9 +413,10 @@ async function runCraftoriaJob({youtube,job,script,contentType}){
  if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239)throw new Error("Önceki CRAFTORIA ana video dosyası bozuk veya eksik; Shorts yüklemesi durduruldu.");
  const items=script.short_videos||[];
  if(items.length!==4)throw new Error("CRAFTORIA Shorts paketi dört video içermiyor");
- const starts=[0,60,120,180],ids=[];
+ const starts=[0,60,120,180],ids=[...resumeShortVideoIds];
+ if(ids.length>4)throw new Error("Devam ettirilecek Shorts kimliği sayısı dört videoyu aşıyor");
  try{
-  for(let i=0;i<4;i++){
+  for(let i=ids.length;i<4;i++){
    const item=items[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");
    await renderCraftoriaShort(source,file,starts[i]);
    const payload={...script,title:item.title,description:(item.description||"")+"\n\nOpen-license footage attribution:\n"+(script.footage_attribution||script.footage_source_url||"Source footage is credited in the related main video."),short_title:item.title,short_description:item.description,tags:item.tags||script.tags||[]};
@@ -427,7 +428,7 @@ async function runCraftoriaJob({youtube,job,script,contentType}){
   const result=await done.json().catch(()=>({}));
   if(!done.ok)throw new Error(result.error||"CRAFTORIA Shorts kayıtları tamamlanamadı");
   console.log("Dört CRAFTORIA Shorts özel olarak yüklendi ve otomatik herkese açık yayın saatlerine planlandı:",ids.join(", "));
- }catch(error){error.craftoriaShortIds=ids;throw error;}
+ }catch(error){if(error.videoId&&!ids.includes(error.videoId))ids.push(error.videoId);error.craftoriaShortIds=ids;throw error;}
 }
 
 async function renderSmoke(){
@@ -454,11 +455,11 @@ async function main(){
  if(responseText&&!Object.keys(data).length){throw new Error("Hazırlık API JSON yerine yanıt döndürdü (HTTP "+r.status+"): "+responseText.replace(/\\s+/g," ").slice(0,240));}
  if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error("Hazırlık API isteği başarısız (HTTP "+r.status+"): "+(data.error||"bilinmeyen sunucu hatası"));}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}if(data.skipped){console.log("Otomasyon güvenli biçimde atlandı:",data.reason||"başlangıç tarihi henüz gelmedi");return;}
- const {job,script,accessToken,visibility,targetDurationSeconds}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("CRAFTORIA: lisanslı tek kaynak video, doğal atölye sesi, 9:16 kurgu; anlatım/altyazı/müzik eklenmeyecek.");script.language=job.language;
+ const {job,script,accessToken,visibility,targetDurationSeconds,resumeLongVideoIds=[],resumeShortVideoIds=[]}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("CRAFTORIA: lisanslı tek kaynak video, doğal atölye sesi, 9:16 kurgu; anlatım/altyazı/müzik eklenmeyecek.");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
-  if(script.format!=="craftoria-v1")throw new Error("Eski belgesel/seslendirme üretim motoru devre dışı. Yalnızca CRAFTORIA sessiz atölye paketi kabul edilir; video yüklenmedi.");await runCraftoriaJob({youtube,job,script,contentType:data.contentType});return;
+  if(script.format!=="craftoria-v1")throw new Error("Eski belgesel/seslendirme üretim motoru devre dışı. Yalnızca CRAFTORIA sessiz atölye paketi kabul edilir; video yüklenmedi.");await runCraftoriaJob({youtube,job,script,contentType:data.contentType,resumeLongVideoIds,resumeShortVideoIds});return;
   if(data.contentType==="long"){
    let completed=false;
    for(let attempt=0;attempt<4;attempt++){
