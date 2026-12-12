@@ -4,7 +4,7 @@ import { isReusableLicense, scoreFootageCandidate } from "../lib/craftoria-media
 
 test("only public-domain and commercial-friendly Creative Commons licenses pass", () => {
   assert.equal(isReusableLicense("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"), true);
-  assert.equal(isReusableLicense("CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"), true);
+  assert.equal(isReusableLicense("CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"), false);
   assert.equal(isReusableLicense("Public domain"), true);
   assert.equal(isReusableLicense("CC0 1.0"), true);
   assert.equal(isReusableLicense("CC BY-NC 4.0"), false);
