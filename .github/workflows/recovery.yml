@@ -59,10 +59,10 @@ jobs:
             }
             const status = await request("/api/automation/status");
             const valid = status.ok === true && status.enabled === true && status.craftoriaPipelineReady === true &&
-              status.visibility === "unlisted" && status.language_mode === "en" &&
+              status.visibility === "public" && status.language_mode === "en" &&
               Number(status.long_video_minutes) === 4 && Number(status.shorts_seconds) === 60 &&
               Number(status.shorts_per_cycle) === 4;
-            if (!valid) throw new Error("CRAFTORIA ayarları veya GitHub otomasyon kimlik doğrulaması beklenen durumda değil: " + JSON.stringify(status));
+            if (!valid) throw new Error("CRAFTORIA public yayın ayarları veya GitHub otomasyon kimlik doğrulaması beklenen durumda değil: " + JSON.stringify(status));
             console.log("Ön kontrol başarılı: API erişilebilir, GitHub otomasyon anahtarı eşleşiyor ve CRAFTORIA üretim ayarları hazır.");
           } catch (error) {
             console.error("::warning::CRAFTORIA ön kontrol uyarısı: " + String(error?.message || error));
@@ -112,4 +112,56 @@ jobs:
             console.log("Geçici bağlantı hatası tespit edildi; başarısız iş yeniden çalıştırıldı:", run.id, "deneme", Number(run.run_attempt || 1) + 1);
             break;
           }
+          NODE
+      - name: Daily worker watchdog dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          APP_BASE_URL: https://youtube-auto-agent.vercel.app
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          const headers = {
+            Authorization: "Bearer " + process.env.GH_TOKEN,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"
+          };
+          const base = "https://api.github.com/repos/" + process.env.GH_REPOSITORY;
+          const statusResponse = await fetch(process.env.APP_BASE_URL + "/api/automation/status", {
+            headers: { Authorization: "Bearer " + process.env.AUTOMATION_SECRET },
+            signal: AbortSignal.timeout(15000)
+          });
+          const config = await statusResponse.json().catch(() => ({}));
+          if (!statusResponse.ok || config.ok !== true || !config.enabled || !config.craftoriaPipelineReady || config.visibility !== "public") {
+            console.log("Bugün otomatik yayın henüz hazır değil; worker dispatch edilmedi.", {
+              http: statusResponse.status, enabled: config.enabled, pipelineReady: config.craftoriaPipelineReady, visibility: config.visibility
+            });
+            process.exit(0);
+          }
+          const response = await fetch(base + "/actions/workflows/cloud-runner.yml/runs?per_page=100", { headers });
+          if (!response.ok) throw new Error("Günlük worker çalışmaları okunamadı: HTTP " + response.status);
+          const { workflow_runs = [] } = await response.json();
+          const localDay = value => new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit"
+          }).format(new Date(value));
+          const today = localDay(new Date());
+          const todays = workflow_runs.filter(run => run.path?.endsWith("/cloud-runner.yml") && localDay(run.created_at) === today);
+          if (todays.some(run => ["queued", "in_progress"].includes(run.status))) {
+            console.log("Bugünün CRAFTORIA worker çalışması zaten devam ediyor; yinelenen dispatch yapılmadı.");
+            process.exit(0);
+          }
+          if (todays.some(run => run.status === "completed" && run.conclusion === "success")) {
+            console.log("Bugünün CRAFTORIA worker çalışması başarıyla tamamlandı; ek çalışma gerekmiyor.");
+            process.exit(0);
+          }
+          if (todays.length >= 12) {
+            console.log("Bugün için güvenli otomatik tekrar sınırı (12 çalışma) doldu; sonsuz döngü engellendi.");
+            process.exit(0);
+          }
+          const dispatch = await fetch(base + "/actions/workflows/cloud-runner.yml/dispatches", {
+            method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({ ref: "main", inputs: { run_worker: "true" } })
+          });
+          if (dispatch.status !== 204) throw new Error("Günlük CRAFTORIA worker yeniden başlatılamadı: HTTP " + dispatch.status);
+          console.log("Bugün başarılı worker bulunamadı; otomatik yeniden çalışma başlatıldı. Günlük deneme:", todays.length + 1, "/12");
           NODE
