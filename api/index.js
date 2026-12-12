@@ -131,7 +131,7 @@ function parseGeminiJson(raw){
  return JSON.parse(text.slice(start,end+1));
 }
 async function generateScript(topic,language,settings,trends,analytics,seedOnly=false){
- const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-2.5-flash-lite","gemini-2.5-flash"])];
+ const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
  const targetMinutes=Number(settings.long_video_minutes||7);
  const minimumWords=seedOnly?Math.min(700,Math.max(500,Math.ceil(targetMinutes*55))):Math.ceil(targetMinutes*140);
  const targetWords=seedOnly?minimumWords+100:Math.ceil(targetMinutes*145);
@@ -147,7 +147,7 @@ When narration language is Turkish, proofread every spoken narration scene for s
   const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
   let r,data;
   try{
-   r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.65,maxOutputTokens:seedOnly?4096:8192}}),signal:AbortSignal.timeout(seedOnly?9000:25000)});
+   r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",thinkingConfig:{thinkingLevel:"MEDIUM"},maxOutputTokens:seedOnly?4096:8192}}),signal:AbortSignal.timeout(seedOnly?9000:25000)});
    data=await r.json().catch(()=>({}));
   }catch(error){
    lastJsonError=String(error?.name==="TimeoutError"?"Gemini "+model+" zaman aşımına uğradı":error.message||error).slice(0,180);
@@ -178,13 +178,13 @@ async function completeLongScript(script,topic,language,settings,maxAttempts=4){
   if(spokenWords>=minimumWords&&sceneCount>=20)break;
   const deficit=Math.max(0,minimumWords-spokenWords)+100;
   const requestedScenes=Math.min(48,Math.max(12,Math.ceil(deficit/52)+2));
-  const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-2.5-flash-lite","gemini-2.5-flash"])];
+  const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
   const existing=(script.scenes||[]).map((x,i)=>String(i+1)+". "+(x.narration||"")).join("\n").slice(-6500);
   const prompt="Return ONLY valid JSON. Continue this existing YouTube documentary in "+(language==="tr"?"Turkish":"English")+". Topic: "+topic+". Existing spoken words: "+spokenWords+". Total required: at least "+minimumWords+". The current deficit is approximately "+deficit+" spoken words. Write exactly "+requestedScenes+" NEW continuation scenes, each with about 45-65 spoken words, aiming to add at least "+deficit+" words. Do not repeat or summarize existing material. Continue naturally, add substantive explanations and examples, and conclude the story. Every scene needs a distinct visual_query written as a short, searchable ENGLISH image-search phrase, even when narration is Turkish. Describe a concise search query for real documentary photographs, archival imagery, maps, diagrams or scientific illustrations that already exist. Prefer named people, missions, places, objects and specific historical periods. Avoid vague cinematic adjectives and fictional reconstructions. Do not invent facts. Return a JSON object with a scenes array; every item must contain narration and visual_query string fields. Existing ending: "+existing;
   let extra=null,lastError="",lastJsonError="";
   for(const model of modelList){
    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
-   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.55,maxOutputTokens:8192}}),signal:AbortSignal.timeout(12000)});
+   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",thinkingConfig:{thinkingLevel:"MEDIUM"},maxOutputTokens:8192}}),signal:AbortSignal.timeout(12000)});
    const candidate=await r.json().catch(()=>({}));
    if(r.ok){
     const raw=candidate.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
@@ -205,13 +205,13 @@ async function completeLongScript(script,topic,language,settings,maxAttempts=4){
 }
 async function generateShorts(topic,language,settings,longScript,longVideoId){
  const seconds=Number(settings.shorts_seconds||45),minimumShortWords=Math.ceil(seconds*2.5),relatedUrl="https://www.youtube.com/watch?v="+longVideoId;
- const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-2.5-flash-lite","gemini-2.5-flash"])];
+ const modelList=[...new Set([process.env.GEMINI_MODEL||"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"])];
  const prompt=`Return ONLY valid JSON. Create exactly 4 distinct, original, self-contained YouTube Shorts based on this long-form video topic: ${topic}. Narration language: ${language==="tr"?"Turkish":"English"} only. Each short should target ${seconds} seconds and contain at least ${minimumShortWords} spoken words. Give each a different hook and angle; do not repeat the same facts. When narration language is Turkish, proofread every narration line for standard Turkish spelling, grammar, punctuation, natural phrasing, dotted/dotless I, diacritics and apostrophes after proper nouns. Include 3-5 narration scenes per Short, each with narration and a distinct visual_query written as a short, searchable ENGLISH image-search phrase. Prefer specific searchable subjects, real photographs, maps or diagrams. Do not invent facts. Long video script context: ${String(longScript?.long_script||"").slice(0,9000)}.
 JSON schema: {"topic":string,"short_videos":[{"title":string,"description":string,"tags":string[],"scenes":[{"narration":string,"visual_query":string}]}]}. Exactly 4 items. Each title must be bilingual: Turkish title, then " | ", then a natural English equivalent; 100 characters maximum, accurately describe its own short, and avoid generic templates or clickbait. Each description must contain clearly labeled "Türkçe:" and "English:" sections with fluent, carefully proofread language-specific sentences; include this related full video URL; end with exactly 6 relevant hashtags (3 Turkish + 3 English). Turkish spelling, dotted/dotless I, suffix apostrophes, grammar and punctuation must be correct. Keep the full description under 4200 characters. Each short needs 8-12 distinct relevant tags balanced between Turkish and English; never use generic tags such as viral, fyp, youtube, video, like, subscribe. Hooks must be strong in the first 2 seconds. Descriptions should include this related full video URL: ${relatedUrl}. `;
  let parsed=null,lastError="";
  for(const model of modelList){
   const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
-  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.75,maxOutputTokens:8192}}),signal:AbortSignal.timeout(12000)});
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",thinkingConfig:{thinkingLevel:"MEDIUM"},maxOutputTokens:8192}}),signal:AbortSignal.timeout(12000)});
   const data=await r.json().catch(()=>({}));
   if(!r.ok){lastError=String(data.error?.message||"HTTP "+r.status);const retryable=[429,404,503].includes(r.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);if(retryable)continue;throw new Error(lastError);}
   const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
