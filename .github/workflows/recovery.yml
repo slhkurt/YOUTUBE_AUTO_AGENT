@@ -131,6 +131,10 @@ jobs:
             signal: AbortSignal.timeout(30000)
           });
           const data = await response.json().catch(() => ({}));
+          if (response.status === 404) {
+            console.log("Yayın telafi endpoint'i Vercel'in günlük dağıtım kotası sıfırlanınca devreye girecek; YouTube publishAt planı mevcut videoları kendi saatinde yayınlayacak.");
+            process.exit(0);
+          }
           if (!response.ok || data.ok !== true) {
             console.warn("Yayın telafi kontrolü bu turda tamamlanamadı; sonraki 15 dakikalık kontrolde yeniden denenecek.", response.status, data.error || "");
             process.exit(0);
