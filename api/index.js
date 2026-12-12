@@ -390,7 +390,7 @@ export default async function handler(req,res){
    if(updateError)throw updateError;
    return json(res,200,{ok:true,job:updated,cancelledVideoIds:cancelIds,privacyStatus:"unlisted"});
   }
-  if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"unlisted"});}
+  if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"unlisted",craftoriaPipelineReady:CRAFTORIA_PIPELINE_READY});}
   if(path==="automation/prepare"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    if(!CRAFTORIA_PIPELINE_READY)return json(res,503,{ok:false,error:"CRAFTORIA kaynak video kalite testi tamamlanmadı; üretim güvenlik nedeniyle kilitli."});
