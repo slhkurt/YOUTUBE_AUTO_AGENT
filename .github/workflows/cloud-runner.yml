@@ -132,7 +132,7 @@ jobs:
           run-id: ${{ steps.previous_master.outputs.run_id }}
         continue-on-error: true
       - name: Run cloud worker
-        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || ((github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.run_worker && steps.automation.outputs.enabled == 'true')
+        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true')
         env:
           CRAFTORIA_SOURCE_VIDEO_PATH: ${{ runner.temp }}/craftoria-master.mp4
         run: node scripts/runner.mjs
