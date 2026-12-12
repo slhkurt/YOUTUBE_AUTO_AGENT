@@ -113,6 +113,30 @@ jobs:
             break;
           }
           NODE
+
+      - name: Reconcile scheduled YouTube public releases
+        continue-on-error: true
+        env:
+          APP_BASE_URL: https://youtube-auto-agent.vercel.app
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.APP_BASE_URL + "/api/automation/reconcile", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + process.env.AUTOMATION_SECRET,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({}),
+            signal: AbortSignal.timeout(30000)
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.ok !== true) {
+            console.warn("Yayın telafi kontrolü bu turda tamamlanamadı; sonraki 15 dakikalık kontrolde yeniden denenecek.", response.status, data.error || "");
+            process.exit(0);
+          }
+          console.log("YouTube yayın telafi kontrolü:", JSON.stringify(data));
+          NODE
       - name: Daily worker watchdog dispatch
         env:
           GH_TOKEN: ${{ github.token }}
