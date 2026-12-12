@@ -39,13 +39,23 @@ jobs:
         id: automation
         run: |
           node --input-type=module <<'NODE'
-          const response = await fetch(process.env.APP_BASE_URL + "/api/automation/status", {
-            headers: {
-              "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
-              "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+          const headers = {
+            "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
+            "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+          };
+          let response, data = {};
+          for (let attempt = 1; attempt <= 4; attempt++) {
+            try {
+              response = await fetch(process.env.APP_BASE_URL + "/api/automation/status", { headers, signal: AbortSignal.timeout(20000) });
+              data = await response.json().catch(() => ({}));
+              if (response.ok || ![408, 425, 429, 500, 502, 503, 504].includes(response.status) || attempt === 4) break;
+            } catch (error) {
+              if (attempt === 4 || !/fetch failed|network|socket|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|timeout/i.test(String(error?.message || error))) throw error;
             }
-          });
-          const data = await response.json().catch(() => ({}));
+            const delay = Math.min(20000, 1500 * 2 ** (attempt - 1));
+            console.warn("Status API geçici ağ hatası; tekrar deneniyor:", attempt, delay);
+            await new Promise(resolve => setTimeout(resolve, delay));
+          }
           if (!response.ok || data.ok !== true) {
             console.error("Otomasyon durumu doğrulanamadı:", response.status, data.error || "");
             process.exit(1);
@@ -73,7 +83,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: node scripts/runner.mjs --craftoria-source-smoke
       - name: Validate worker configuration
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true')
         run: |
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
@@ -115,7 +125,7 @@ jobs:
           run-id: ${{ steps.previous_master.outputs.run_id }}
         continue-on-error: true
       - name: Run cloud worker
-        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-worker]') && steps.automation.outputs.enabled == 'true')
+        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_worker && steps.automation.outputs.enabled == 'true')
         env:
           CRAFTORIA_SOURCE_VIDEO_PATH: ${{ runner.temp }}/craftoria-master.mp4
         run: node scripts/runner.mjs
