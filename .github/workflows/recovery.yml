@@ -204,13 +204,17 @@ jobs:
             process.exit(0);
           }
           let successfulRender = false;
-          for (const run of todays.filter(item => item.status === "completed" && item.conclusion === "success")) {
+          let actualAttempts = 0;
+          for (const run of todays) {
+            if (run.status !== "completed") continue;
             const jobsResponse = await fetch(base + "/actions/runs/" + run.id + "/jobs?per_page=50", { headers });
             if (!jobsResponse.ok) continue;
             const { jobs = [] } = await jobsResponse.json();
             const worker = jobs.find(job => job.name === "render-and-upload");
             const renderStep = worker?.steps?.find(step => step.name === "Run cloud worker");
-            if (worker?.conclusion === "success" && renderStep?.conclusion === "success") {
+            if (!renderStep || renderStep.conclusion === "skipped") continue;
+            actualAttempts++;
+            if (worker?.conclusion === "success" && renderStep.conclusion === "success") {
               successfulRender = true;
               break;
             }
@@ -219,8 +223,8 @@ jobs:
             console.log("Bugünün CRAFTORIA üretim adımı gerçekten başarıyla tamamlandı; ek çalışma gerekmiyor.");
             process.exit(0);
           }
-          if (todays.length >= 12) {
-            console.log("Bugün için güvenli otomatik tekrar sınırı (12 çalışma) doldu; sonsuz döngü engellendi.");
+          if (actualAttempts >= 12) {
+            console.log("Bugün için gerçek video üretim denemesi sınırı (12) doldu; sonsuz döngü engellendi.");
             process.exit(0);
           }
           const dispatch = await fetch(base + "/actions/workflows/cloud-runner.yml/dispatches", {
