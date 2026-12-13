@@ -67,7 +67,7 @@ jobs:
           } catch (error) {
             console.error("::warning::CRAFTORIA ön kontrol uyarısı: " + String(error?.message || error));
             await import("node:fs/promises").then(({ appendFile }) =>
-              appendFile(process.env.GITHUB_STEP_SUMMARY, "### CRAFTORIA ön kontrol uyarısı\\n\\n" + String(error?.message || error) + "\\n")
+              appendFile(process.env.GITHUB_STEP_SUMMARY, "### CRAFTORIA ön kontrol uyarısı\n\n" + String(error?.message || error) + "\n")
             );
           }
           NODE
