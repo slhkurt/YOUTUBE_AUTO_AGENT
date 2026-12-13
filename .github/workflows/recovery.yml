@@ -241,5 +241,5 @@ jobs:
             body: JSON.stringify({ ref: "main", inputs: { run_worker: "true" } })
           });
           if (dispatch.status !== 204) throw new Error("Günlük CRAFTORIA worker yeniden başlatılamadı: HTTP " + dispatch.status);
-          console.log("Bugün başarılı worker bulunamadı; otomatik yeniden çalışma başlatıldı. Günlük deneme:", todays.length + 1, "/12");
+          console.log("Bugün başarılı worker bulunamadı; otomatik yeniden çalışma başlatıldı. Gerçek üretim denemesi:", actualAttempts + 1, "/12");
           NODE
