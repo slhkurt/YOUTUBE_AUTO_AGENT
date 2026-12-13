@@ -203,8 +203,20 @@ jobs:
             console.log("Bugünün CRAFTORIA worker çalışması zaten devam ediyor; yinelenen dispatch yapılmadı.");
             process.exit(0);
           }
-          if (todays.some(run => run.status === "completed" && run.conclusion === "success")) {
-            console.log("Bugünün CRAFTORIA worker çalışması başarıyla tamamlandı; ek çalışma gerekmiyor.");
+          let successfulRender = false;
+          for (const run of todays.filter(item => item.status === "completed" && item.conclusion === "success")) {
+            const jobsResponse = await fetch(base + "/actions/runs/" + run.id + "/jobs?per_page=50", { headers });
+            if (!jobsResponse.ok) continue;
+            const { jobs = [] } = await jobsResponse.json();
+            const worker = jobs.find(job => job.name === "render-and-upload");
+            const renderStep = worker?.steps?.find(step => step.name === "Run cloud worker");
+            if (worker?.conclusion === "success" && renderStep?.conclusion === "success") {
+              successfulRender = true;
+              break;
+            }
+          }
+          if (successfulRender) {
+            console.log("Bugünün CRAFTORIA üretim adımı gerçekten başarıyla tamamlandı; ek çalışma gerekmiyor.");
             process.exit(0);
           }
           if (todays.length >= 12) {
