@@ -107,7 +107,7 @@ jobs:
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
       - name: Locate previous successful CRAFTORIA master artifact
-        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true') || ((github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-run]')) && steps.automation.outputs.enabled == 'true') || ((github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-run]')) && steps.automation.outputs.enabled == 'true')
+        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true') || ((github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-run]')) && steps.automation.outputs.enabled == 'true')
         id: previous_master
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,7 +143,7 @@ jobs:
           run-id: ${{ steps.previous_master.outputs.run_id }}
         continue-on-error: true
       - name: Run cloud worker
-        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true')
+        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true') || ((github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-run]')) && steps.automation.outputs.enabled == 'true')
         env:
           CRAFTORIA_SOURCE_VIDEO_PATH: ${{ runner.temp }}/craftoria-master.mp4
         timeout-minutes: 110
