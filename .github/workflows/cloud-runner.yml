@@ -65,7 +65,7 @@ jobs:
             });
             process.exit(1);
           }
-          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\\n"));
+          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\n"));
           console.log("CRAFTORIA hattı açık; otomatik herkese açık yayın hazır.");
           NODE
       - name: Install video tools
