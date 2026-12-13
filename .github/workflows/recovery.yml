@@ -222,11 +222,40 @@ jobs:
             const worker = jobs.find(job => job.name === "render-and-upload");
             const renderStep = worker?.steps?.find(step => step.name === "Run cloud worker");
             if (!renderStep || renderStep.conclusion === "skipped") continue;
-            actualAttempts++;
             if (worker?.conclusion === "success" && renderStep.conclusion === "success") {
+              const logResponse = await fetch(base + "/actions/jobs/" + worker.id + "/logs", { headers });
+              if (!logResponse.ok) {
+                console.warn("Worker sonucu loglardan doğrulanamadı; olası yinelenen yüklemeyi önlemek için yeni dispatch yapılmayacak:", run.id);
+                successfulRender = true;
+                break;
+              }
+              const archive = Buffer.from(await logResponse.arrayBuffer());
+              const fs = await import("node:fs/promises");
+              const os = await import("node:os");
+              const path = await import("node:path");
+              const { execFileSync } = await import("node:child_process");
+              const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "craftoria-worker-check-"));
+              let logs = "";
+              try {
+                const archivePath = path.join(tempDir, "worker-logs.zip");
+                await fs.writeFile(archivePath, archive);
+                logs = execFileSync("unzip", ["-p", archivePath], { encoding: "utf8", maxBuffer: 40 * 1024 * 1024 });
+              } catch (error) {
+                console.warn("Worker logları okunamadı; olası yinelenen yüklemeyi önlemek için yeni dispatch yapılmayacak:", String(error?.message || error).slice(0, 180));
+                successfulRender = true;
+                break;
+              } finally {
+                await fs.rm(tempDir, { recursive: true, force: true });
+              }
+              if (/Otomasyon güvenli biçimde atlandı:|Bugünün işi zaten tamamlanmış\\./.test(logs)) {
+                console.log("Worker adımı teknik olarak başarılı bitti ancak içerik üretimi/yüklemesi atlandı; gerçek üretim sayılmayacak:", run.id);
+                continue;
+              }
+              actualAttempts++;
               successfulRender = true;
               break;
             }
+            if (renderStep.conclusion !== "skipped") actualAttempts++;
           }
           if (successfulRender) {
             console.log("Bugünün CRAFTORIA üretim adımı gerçekten başarıyla tamamlandı; ek çalışma gerekmiyor.");
