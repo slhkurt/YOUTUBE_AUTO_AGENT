@@ -184,6 +184,15 @@ jobs:
             });
             process.exit(0);
           }
+          const currentDate = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit"
+          }).format(new Date());
+          if (config.schedule_start_date && currentDate < String(config.schedule_start_date).slice(0, 10)) {
+            console.log("CRAFTORIA başlangıç tarihi henüz gelmedi; gereksiz worker çalıştırması başlatılmadı.", {
+              today: currentDate, startsOn: config.schedule_start_date
+            });
+            process.exit(0);
+          }
           const response = await fetch(base + "/actions/workflows/cloud-runner.yml/runs?per_page=100", { headers });
           if (!response.ok) throw new Error("Günlük worker çalışmaları okunamadı: HTTP " + response.status);
           const { workflow_runs = [] } = await response.json();
