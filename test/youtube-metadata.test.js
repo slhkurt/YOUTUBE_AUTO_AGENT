@@ -67,14 +67,14 @@ test("keeps already compliant bilingual titles unchanged", () => {
 test("repairs incomplete CRAFTORIA woodworking Shorts metadata deterministically", () => {
   const repaired = repairCraftoriaShortMetadata({
     title: "Ahşap Oyma | Wood Carving",
-    description: "Türkçe:\\nDaire testere ile ahşap direğin oyulma aşamasını izleyin.\\n\\nEnglish:\\nWatch a wooden pole being shaped with a circular saw.\\n\\nWatch the full workshop video: https://youtube.com/watch?v=abc123\\n\\nOpen-license footage attribution: Wikimedia Commons.",
+    description: "Türkçe:\nDaire testere ile ahşap direğin oyulma aşamasını izleyin.\n\nEnglish:\nWatch a wooden pole being shaped with a circular saw.\n\nWatch the full workshop video: https://youtube.com/watch?v=abc123\n\nOpen-license footage attribution: Wikimedia Commons.",
     tags: ["wood carving", "woodworking"]
   }, {
     format: "craftoria-v1",
     topic: "Power carving a wooden pole with a circular hand saw",
     tags: ["wood carving", "woodworking", "power carving", "circular hand saw", "wooden pole", "workshop process", "ahşap oyma", "ahşap işçiliği"]
   });
-  const hashtags = repaired.description.match(/#[\\p{L}\\p{N}_]+/gu) || [];
+  const hashtags = repaired.description.match(/#[\p{L}\p{N}_]+/gu) || [];
   assert.equal(hashtags.length, 6);
   assert.ok(repaired.description.endsWith(hashtags.join(" ")));
   assert.ok(repaired.tags.length >= 8 && repaired.tags.length <= 12);
@@ -95,7 +95,7 @@ test("repairs missing bilingual labels and creates topic-specific metalworking m
   assert.match(repaired.description, /English:/);
   assert.match(repaired.description, /#Metalİşçiliği/);
   assert.match(repaired.description, /#Blacksmithing/);
-  assert.equal((repaired.description.match(/#[\\p{L}\\p{N}_]+/gu) || []).length, 6);
+  assert.equal((repaired.description.match(/#[\p{L}\p{N}_]+/gu) || []).length, 6);
   assert.deepEqual(validateYoutubeMetadata({
     title: repaired.title + " #Shorts",
     description: repaired.description,
