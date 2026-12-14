@@ -77,6 +77,7 @@ test("repairs incomplete CRAFTORIA woodworking Shorts metadata deterministically
   const hashtags = repaired.description.match(/#[\p{L}\p{N}_]+/gu) || [];
   assert.equal(hashtags.length, 6);
   assert.ok(repaired.description.endsWith(hashtags.join(" ")));
+  assert.ok(repaired.description.indexOf("English:") < repaired.description.indexOf("Türkçe:"));
   assert.ok(repaired.tags.length >= 8 && repaired.tags.length <= 12);
   assert.deepEqual(validateYoutubeMetadata({
     title: repaired.title + " #Shorts",
@@ -92,6 +93,7 @@ test("repairs missing bilingual labels and creates topic-specific metalworking m
     tags: []
   }, { format: "craftoria-v1", topic: "blacksmith forging steel" });
   assert.match(repaired.description, /Türkçe:/);
+  assert.ok(repaired.description.indexOf("English:") < repaired.description.indexOf("Türkçe:"));
   assert.match(repaired.description, /English:/);
   assert.match(repaired.description, /#Metalİşçiliği/);
   assert.match(repaired.description, /#Blacksmithing/);
