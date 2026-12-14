@@ -1,4 +1,5 @@
 name: Cloud video worker
+# CRAFTORIA worker retries are guarded by recovery.yml and metadata preflight.
 
 on:
   schedule:
