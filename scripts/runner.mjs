@@ -310,10 +310,11 @@ async function checkpointUploadedVideo(jobId,videoId){
  return result;
 }
 async function uploadVideo(youtube,file,script,privacy,short=false,onUploaded){
- const rawTitle=String(short?(script.short_title||script.title):script.title||"").replace(/[\r\n]+/g," ").replace(/\s+#Shorts$/i,"").trim();const fittedTitle=fitYoutubeTitle(rawTitle,short?91:100);const title=short?(fittedTitle+" #Shorts").slice(0,100):fittedTitle;
- const description=sanitizeYoutubeDescription(short?(script.short_description||script.description):(script.description||""),4500);
- const tags=[...new Set((script.tags||[]).filter(x=>typeof x==="string").map(x=>cleanMetadataText(x)).filter(Boolean))].slice(0,15);const metadataIssues=validateYoutubeMetadata({title,description,tags},{language:script.language||"tr",short});if(metadataIssues.length)throw new Error("Yükleme öncesi SEO metadata kalite kontrolü başarısız: "+metadataIssues.join("; "));
- const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"26",defaultLanguage:script.language==="en"?"en":"tr",defaultAudioLanguage:script.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
+ const safeScript=short&&script.format==="craftoria-v1"?{...script,...repairCraftoriaShortMetadata({title:script.short_title||script.title,description:script.short_description||script.description,tags:script.tags},script)}:script;
+ const rawTitle=String(short?(safeScript.short_title||safeScript.title):safeScript.title||"").replace(/[\r\n]+/g," ").replace(/\s+#Shorts$/i,"").trim();const fittedTitle=fitYoutubeTitle(rawTitle,short?91:100);const title=short?(fittedTitle+" #Shorts").slice(0,100):fittedTitle;
+ const description=sanitizeYoutubeDescription(short?(safeScript.short_description||safeScript.description):(safeScript.description||""),4500);
+ const tags=[...new Set((safeScript.tags||[]).filter(x=>typeof x==="string").map(x=>cleanMetadataText(x)).filter(Boolean))].slice(0,15);const metadataIssues=validateYoutubeMetadata({title,description,tags},{language:safeScript.language||"en",short});if(metadataIssues.length)throw new Error("Yükleme öncesi SEO metadata kalite kontrolü başarısız: "+metadataIssues.join("; "));
+ const insert=async input=>(await youtube.videos.insert({part:["snippet","status"],notifySubscribers:false,requestBody:{snippet:{title,description,tags,categoryId:"26",defaultLanguage:safeScript.language==="en"?"en":"tr",defaultAudioLanguage:safeScript.language==="en"?"en":"tr"},status:{privacyStatus:privacy,selfDeclaredMadeForKids:false}},media:{body:(await import("node:fs")).createReadStream(input)}})).data.id;
  const insertAndVerify=async input=>{
   const id=await insert(input);if(!id)throw new Error("YouTube yüklemesi video kimliği döndürmedi");
   try{if(onUploaded)await onUploaded(id);}catch(error){error.videoId=id;throw error;}
