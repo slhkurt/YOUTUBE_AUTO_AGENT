@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanMetadataText, sanitizeYoutubeDescription, validateYoutubeMetadata, fitYoutubeTitle } from "../lib/youtube-metadata.js";
+import { cleanMetadataText, sanitizeYoutubeDescription, validateYoutubeMetadata, fitYoutubeTitle, repairCraftoriaShortMetadata } from "../lib/youtube-metadata.js";
 
 const longDescription = "Türkçe:\nBu videoda kara deliklerin yakınında zamanın neden farklı aktığını açıklıyoruz. Genel görelilik ve olay ufkunu sade örneklerle ele alıyoruz.\n\nBilimsel gözlemlerin ne gösterdiğini ve yaygın yanlış anlamaları inceliyoruz. Sence en şaşırtıcı bulgu hangisi?\n\nEnglish:\nDiscover why time behaves differently near black holes. We explain general relativity and the event horizon in clear terms.\n\nExplore what scientific observations reveal and which common myths are misleading. Which finding surprised you most?\n\n#karadelikler #uzaybilimi #genelgorelilik #blackholes #space #relativity";
 const validLong = {
@@ -61,4 +61,44 @@ test("fits long bilingual titles without dropping either language", () => {
 test("keeps already compliant bilingual titles unchanged", () => {
   const title = "Kara Deliklerde Zaman | Time Near Black Holes";
   assert.equal(fitYoutubeTitle(title, 100), title);
+});
+
+
+test("repairs incomplete CRAFTORIA woodworking Shorts metadata deterministically", () => {
+  const repaired = repairCraftoriaShortMetadata({
+    title: "Ahşap Oyma | Wood Carving",
+    description: "Türkçe:\\nDaire testere ile ahşap direğin oyulma aşamasını izleyin.\\n\\nEnglish:\\nWatch a wooden pole being shaped with a circular saw.\\n\\nWatch the full workshop video: https://youtube.com/watch?v=abc123\\n\\nOpen-license footage attribution: Wikimedia Commons.",
+    tags: ["wood carving", "woodworking"]
+  }, {
+    format: "craftoria-v1",
+    topic: "Power carving a wooden pole with a circular hand saw",
+    tags: ["wood carving", "woodworking", "power carving", "circular hand saw", "wooden pole", "workshop process", "ahşap oyma", "ahşap işçiliği"]
+  });
+  const hashtags = repaired.description.match(/#[\\p{L}\\p{N}_]+/gu) || [];
+  assert.equal(hashtags.length, 6);
+  assert.ok(repaired.description.endsWith(hashtags.join(" ")));
+  assert.ok(repaired.tags.length >= 8 && repaired.tags.length <= 12);
+  assert.deepEqual(validateYoutubeMetadata({
+    title: repaired.title + " #Shorts",
+    description: repaired.description,
+    tags: repaired.tags
+  }, { language: "en", short: true }), []);
+});
+
+test("repairs missing bilingual labels and creates topic-specific metalworking metadata", () => {
+  const repaired = repairCraftoriaShortMetadata({
+    title: "Çelik Dövme | Forging Steel",
+    description: "A close-up of steel being shaped on an anvil.",
+    tags: []
+  }, { format: "craftoria-v1", topic: "blacksmith forging steel" });
+  assert.match(repaired.description, /Türkçe:/);
+  assert.match(repaired.description, /English:/);
+  assert.match(repaired.description, /#Metalİşçiliği/);
+  assert.match(repaired.description, /#Blacksmithing/);
+  assert.equal((repaired.description.match(/#[\\p{L}\\p{N}_]+/gu) || []).length, 6);
+  assert.deepEqual(validateYoutubeMetadata({
+    title: repaired.title + " #Shorts",
+    description: repaired.description,
+    tags: repaired.tags
+  }, { language: "en", short: true }), []);
 });
