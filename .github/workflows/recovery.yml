@@ -1,5 +1,5 @@
 name: Recover transient cloud worker failures
-# Controlled same-day retries use the [craftoria-retry] commit marker. Upload-boundary metadata repair is active.
+# [craftoria-retry] Validate release repair and prebuild today's long-form CRAFTORIA episode.
 
 on:
   schedule:
