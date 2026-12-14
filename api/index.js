@@ -525,6 +525,12 @@ export default async function handler(req,res){
      script=source.script_json;if(script.format!=="craftoria-v1"||!Array.isArray(script.short_videos)||script.short_videos.length!==4)throw new Error("CRAFTORIA ana video kaydında dört Shorts paketi bulunamadı");
     }
    }
+   if(contentType==="long"&&isCraftoria){
+    const since=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+    const {data:recentSourceRows,error:recentSourceError}=await db.from("agent_automation_jobs").select("script_json").eq("content_type","long").gte("job_date",since).limit(40);
+    if(recentSourceError)throw recentSourceError;
+    script.recent_footage_urls=[...new Set((recentSourceRows||[]).map(row=>String(row.script_json?.footage_source_url||"").trim()).filter(Boolean))];
+   }
    const publishSchedule=buildTurkeySchedule(date);const job={job_date:date,language,topic:script.topic||topic,content_type:contentType,source_long_video_id:sourceLongVideoId,cycle_day:cycleDay,status:"rendering",script_json:script,scheduled_publish_at:contentType==="long"?publishSchedule.long:null,short_scheduled_publish_at:contentType==="shorts"?publishSchedule.shorts:[],updated_at:new Date().toISOString()};
    const {data:saved,error:je}=await db.from("agent_automation_jobs").insert(job).select("id,job_date,language,topic,status,content_type,source_long_video_id,cycle_day").single();
    if(je?.code==="23505")return json(res,409,{ok:false,error:"Bu tarih için başka bir çalışan üretimi başlattı. Yinelenen video engellendi."});if(je)throw je;return json(res,200,{ok:true,job:saved,script,accessToken,contentType,sourceLongVideoId,visibility:"public",targetDurationSeconds:contentType==="long"?Number(settings.long_video_minutes||7)*60:Number(settings.shorts_seconds||45)});
