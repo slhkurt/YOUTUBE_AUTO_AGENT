@@ -1,4 +1,5 @@
 name: Recover transient cloud worker failures
+# Controlled same-day retries use the [craftoria-retry] commit marker.
 
 on:
   schedule:
