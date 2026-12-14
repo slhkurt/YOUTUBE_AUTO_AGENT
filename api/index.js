@@ -429,9 +429,9 @@ export default async function handler(req,res){
       const expectedAt=Date.parse(times[i]),actualAt=Date.parse(video.status?.publishAt||"");
       if(expectedAt>now.getTime()){
        if(video.status?.privacyStatus==="private"&&(!Number.isFinite(actualAt)||Math.abs(actualAt-expectedAt)>60000)){
-        const repaired=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:new Date(expectedAt).toISOString()}}});
-        const repairedAt=Date.parse(repaired.data.status?.publishAt||"");
-        if(repaired.data.status?.privacyStatus!=="private"||!Number.isFinite(repairedAt)||Math.abs(repairedAt-expectedAt)>60000)throw new Error("YouTube yayın saati otomatik onarılamadı: "+ids[i]);
+        const repairResponse=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:new Date(expectedAt).toISOString()}}});
+        const repairedAt=Date.parse(repairResponse.data.status?.publishAt||"");
+        if(repairResponse.data.status?.privacyStatus!=="private"||!Number.isFinite(repairedAt)||Math.abs(repairedAt-expectedAt)>60000)throw new Error("YouTube yayın saati otomatik onarılamadı: "+ids[i]);
         repaired++;console.log("YouTube publishAt zamanlaması onarıldı:",ids[i],new Date(expectedAt).toISOString());
        }
        continue;
