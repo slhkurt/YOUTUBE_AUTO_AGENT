@@ -406,15 +406,17 @@ export default async function handler(req,res){
    const db=supabase(),now=new Date(),nowIso=now.toISOString();
    const {data:jobs,error:jobsError}=await db.from("agent_automation_jobs").select("*").eq("status","scheduled").order("updated_at",{ascending:true}).limit(30);
    if(jobsError)throw jobsError;
+   // Audit every scheduled job, not only jobs whose release time has arrived.
+   // Repair missing or drifted YouTube publishAt values before their release deadlines.
    const dueJobs=(jobs||[]).filter(job=>{
     const ids=job.content_type==="long"?(job.long_video_ids?.length?job.long_video_ids:(job.long_video_id?[job.long_video_id]:[])):(job.short_video_ids||[]);
     const times=job.content_type==="long"?(job.long_scheduled_publish_at?.length?job.long_scheduled_publish_at:[job.scheduled_publish_at]):(job.short_scheduled_publish_at||[]);
-    return ids.some((id,index)=>id&&times[index]&&Date.parse(times[index])<=now.getTime());
+    return ids.length>0&&ids.every((id,index)=>id&&times[index]&&Number.isFinite(Date.parse(times[index])));
    });
-   if(!dueJobs.length)return json(res,200,{ok:true,checked:0,published:0,message:"Şu anda yayın zamanı gelen video yok."});
+   if(!dueJobs.length)return json(res,200,{ok:true,checked:0,published:0,repaired:0,message:"Denetlenecek zamanlanmış video yok."});
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"YouTube bağlantısı bulunamadı"});
    const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
-   let published=0;const warnings=[];
+   let published=0,repaired=0;const warnings=[];
    for(const job of dueJobs){
     const ids=job.content_type==="long"?(job.long_video_ids?.length?job.long_video_ids:(job.long_video_id?[job.long_video_id]:[])):(job.short_video_ids||[]);
     const times=job.content_type==="long"?(job.long_scheduled_publish_at?.length?job.long_scheduled_publish_at:[job.scheduled_publish_at]):(job.short_scheduled_publish_at||[]);
@@ -422,9 +424,18 @@ export default async function handler(req,res){
      const response=await yt.videos.list({part:["snippet","status","processingDetails"],id:ids});
      const videos=response.data.items||[];
      for(let i=0;i<ids.length;i++){
-      const video=videos.find(item=>item.id===ids[i]);if(!video)continue;
-      if(Date.parse(times[i]||"")>now.getTime())continue;
+      const video=videos.find(item=>item.id===ids[i]);if(!video)throw new Error("YouTube video kaydı bulunamadı: "+ids[i]);
       if(video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı YouTube kanalına ait değil: "+ids[i]);
+      const expectedAt=Date.parse(times[i]),actualAt=Date.parse(video.status?.publishAt||"");
+      if(expectedAt>now.getTime()){
+       if(video.status?.privacyStatus==="private"&&(!Number.isFinite(actualAt)||Math.abs(actualAt-expectedAt)>60000)){
+        const repaired=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:new Date(expectedAt).toISOString()}}});
+        const repairedAt=Date.parse(repaired.data.status?.publishAt||"");
+        if(repaired.data.status?.privacyStatus!=="private"||!Number.isFinite(repairedAt)||Math.abs(repairedAt-expectedAt)>60000)throw new Error("YouTube yayın saati otomatik onarılamadı: "+ids[i]);
+        repaired++;console.log("YouTube publishAt zamanlaması onarıldı:",ids[i],new Date(expectedAt).toISOString());
+       }
+       continue;
+      }
       if(video.status?.privacyStatus!=="public"){
        if(["rejected","failed","deleted"].includes(video.status?.uploadStatus)||["failed","terminated"].includes(video.processingDetails?.processingStatus)||video.status?.rejectionReason)throw new Error("YouTube videoyu yayın için reddetti: "+ids[i]);
        if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("Video YouTube tarafında hâlâ işleniyor; özel durumda bırakıldı ve sonraki 15 dakikalık kontrolde yeniden denenecek: "+ids[i]);
@@ -433,7 +444,7 @@ export default async function handler(req,res){
       }
      }
      const verify=await yt.videos.list({part:["snippet","status"],id:ids});
-     const allPublic=ids.length>0&&ids.every(id=>{const video=(verify.data.items||[]).find(item=>item.id===id);return video?.snippet?.channelId===connection.channel_id&&video.status?.privacyStatus==="public";});
+     const allPublic=ids.length>0&&ids.every((id,index)=>{const video=(verify.data.items||[]).find(item=>item.id===id);return video?.snippet?.channelId===connection.channel_id&&video.status?.privacyStatus==="public"&&Date.parse(times[index]||"")<=now.getTime();});
      if(allPublic){
       const {error:updateError}=await db.from("agent_automation_jobs").update({status:"published",published_at:nowIso,error_message:null,updated_at:nowIso}).eq("id",job.id).eq("status","scheduled");
       if(updateError)throw updateError;published++;
@@ -443,7 +454,7 @@ export default async function handler(req,res){
      await db.from("agent_automation_jobs").update({error_message:("Yayın telafi kontrolü: "+message).slice(0,1000),updated_at:nowIso}).eq("id",job.id).eq("status","scheduled");
     }
    }
-   return json(res,200,{ok:true,checked:dueJobs.length,published,warnings});
+   return json(res,200,{ok:true,checked:dueJobs.length,published,repaired,warnings});
   }
   if(path==="automation/prepare"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
