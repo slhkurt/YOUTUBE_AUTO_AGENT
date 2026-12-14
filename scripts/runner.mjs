@@ -385,7 +385,7 @@ async function craftoriaRenderSmoke(){
 async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoIds=[],resumeShortVideoIds=[]}){
  if(contentType==="long"){
   const source=path.join(work,"craftoria-open-license-source");
-  const footage=await findCraftoriaFootage(script.footage_queries,source,probeCraftVideo);
+  const footage=await findCraftoriaFootage(script.footage_queries,source,probeCraftVideo,script.recent_footage_urls||[]);
   console.log("Lisanslı atölye kaynağı bulundu:",footage.provider,footage.title,footage.license);
   const master=path.join(work,"craftoria-master.mp4");
   await renderCraftoriaMaster(source,master,footage.focusMode);
@@ -417,7 +417,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
   if(!source)throw new Error("Shorts için geçici video yolu tanımlanmadı");
   console.warn("Önceki ana video artifact bulunamadı; aynı lisanslı kaynak ve aynı kurgu ayarlarıyla ana video yeniden oluşturuluyor.");
   const rebuildSource=path.join(work,"craftoria-shorts-rebuild-source");
-  const footage=await findCraftoriaFootage(script.footage_queries,rebuildSource,probeCraftVideo);
+  const footage=await findCraftoriaFootage(script.footage_queries,rebuildSource,probeCraftVideo,script.recent_footage_urls||[]);
   await renderCraftoriaMaster(rebuildSource,source,footage.focusMode);
   script.footage_attribution=script.footage_attribution||footage.attribution;
   script.footage_source_url=script.footage_source_url||footage.sourceUrl;
