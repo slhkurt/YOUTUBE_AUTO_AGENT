@@ -165,8 +165,10 @@ jobs:
           GH_REPOSITORY: ${{ github.repository }}
           APP_BASE_URL: https://youtube-auto-agent.vercel.app
           AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+          CRAFTORIA_FORCE_RETRY: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-retry]')) }}
         run: |
           node --input-type=module <<'NODE'
+          const forceRetry = process.env.CRAFTORIA_FORCE_RETRY === "true";
           const headers = {
             Authorization: "Bearer " + process.env.GH_TOKEN,
             Accept: "application/vnd.github+json",
@@ -203,11 +205,12 @@ jobs:
           const clock = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
             timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
           }).formatToParts(new Date()).filter(part => part.type !== "literal").map(part => [part.type, part.value]));
-          if (Number(clock.hour) * 60 + Number(clock.minute) < 10 * 60 + 17) {
+          if (!forceRetry && Number(clock.hour) * 60 + Number(clock.minute) < 10 * 60 + 17) {
             console.log("Günlük başlangıç saati 10:17 Europe/Istanbul; erken worker başlatılmadı.");
             process.exit(0);
           }
           const todays = workflow_runs.filter(run => run.path?.endsWith("/cloud-runner.yml") && localDay(run.created_at) === today);
+          if (forceRetry) console.log("Kullanıcı tarafından istenen kontrollü CRAFTORIA yeniden denemesi; günlük saat kilidi geçildi.");
           if (todays.some(run => ["queued", "in_progress"].includes(run.status))) {
             console.log("Bugünün CRAFTORIA worker çalışması zaten devam ediyor; yinelenen dispatch yapılmadı.");
             process.exit(0);
