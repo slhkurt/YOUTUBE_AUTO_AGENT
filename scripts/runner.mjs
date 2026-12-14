@@ -7,7 +7,7 @@ import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib
 import { captionChunks, cleanCaptionText } from "../lib/captions.js";
 import { splitScenesIntoParts } from "../lib/long-video-parts.js";
 import { findCraftoriaFootage } from "../lib/craftoria-media.js";
-import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata, fitYoutubeTitle } from "../lib/youtube-metadata.js";
+import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata, fitYoutubeTitle, repairCraftoriaShortMetadata } from "../lib/youtube-metadata.js";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
 const secret=process.env.AUTOMATION_SECRET;
