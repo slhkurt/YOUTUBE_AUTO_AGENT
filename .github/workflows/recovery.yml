@@ -234,9 +234,8 @@ jobs:
             if (worker?.conclusion === "success" && renderStep.conclusion === "success") {
               const logResponse = await fetch(base + "/actions/jobs/" + worker.id + "/logs", { headers });
               if (!logResponse.ok) {
-                console.warn("Worker sonucu loglardan doğrulanamadı; olası yinelenen yüklemeyi önlemek için yeni dispatch yapılmayacak:", run.id);
-                successfulRender = true;
-                break;
+                console.warn("Worker günlükleri okunamadı; üretim API'sinin idempotency kontrolü yinelenen yüklemeyi engelleyecek, güvenli yeniden deneme yapılacak:", run.id);
+                continue;
               }
               const archive = Buffer.from(await logResponse.arrayBuffer());
               const fs = await import("node:fs/promises");
@@ -250,9 +249,8 @@ jobs:
                 await fs.writeFile(archivePath, archive);
                 logs = execFileSync("unzip", ["-p", archivePath], { encoding: "utf8", maxBuffer: 40 * 1024 * 1024 });
               } catch (error) {
-                console.warn("Worker logları okunamadı; olası yinelenen yüklemeyi önlemek için yeni dispatch yapılmayacak:", String(error?.message || error).slice(0, 180));
-                successfulRender = true;
-                break;
+                console.warn("Worker log arşivi okunamadı; üretim API'sinin idempotency kontrolü yinelenen yüklemeyi engelleyecek, güvenli yeniden deneme yapılacak:", String(error?.message || error).slice(0, 180));
+                continue;
               } finally {
                 await fs.rm(tempDir, { recursive: true, force: true });
               }
