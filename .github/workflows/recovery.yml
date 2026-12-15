@@ -9,6 +9,11 @@ on:
     paths:
       - ".github/workflows/cloud-runner.yml"
       - ".github/workflows/recovery.yml"
+      - "api/index.js"
+      - "scripts/runner.mjs"
+      - "lib/craftoria-media.js"
+      - "lib/youtube-metadata.js"
+      - "package.json"
 
 permissions:
   actions: write
@@ -251,7 +256,7 @@ jobs:
               } finally {
                 await fs.rm(tempDir, { recursive: true, force: true });
               }
-              if (/Otomasyon güvenli biçimde atlandı:|Bugünün işi zaten tamamlanmış\\./.test(logs)) {
+              if (/Otomasyon güvenli biçimde atlandı:/.test(logs)) {
                 console.log("Worker adımı teknik olarak başarılı bitti ancak içerik üretimi/yüklemesi atlandı; gerçek üretim sayılmayacak:", run.id);
                 continue;
               }
