@@ -424,7 +424,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
   console.log("Eksik Shorts ana video artifact dosyası yeniden oluşturuldu:",footage.title);
  }
  const sourceCheck=await probeCraftVideo(source);
- if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239)throw new Error("Önceki CRAFTORIA ana video dosyası bozuk veya eksik; Shorts yüklemesi durduruldu.");
+ if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239||Math.abs(sourceCheck.aspectRatio-9/16)>0.02)throw new Error("Önceki CRAFTORIA ana video dosyası bozuk, eksik veya 9:16 dikey formatta değil; Shorts yüklemesi durduruldu.");
  const items=script.short_videos||[];
  if(items.length!==4)throw new Error("CRAFTORIA Shorts paketi dört video içermiyor");
  const starts=[0,60,120,180],ids=[...resumeShortVideoIds];
