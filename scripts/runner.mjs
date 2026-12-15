@@ -345,14 +345,14 @@ async function probeCraftVideo(file){
  return {duration:Number(data.format?.duration||0),hasVideo:Boolean(video),hasAudio:streams.some(stream=>stream.codec_type==="audio"),width,height,aspectRatio:height?width/height:0};
 }
 async function renderCraftoriaMaster(source,destination,focusMode){
- // Main videos are landscape 16:9; Shorts are derived separately in portrait 9:16.
- await run("ffmpeg",["-y","-i",source,"-t","240","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,boxblur=18:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=1280:720:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,tpad=stop_mode=clone:stop_duration=4,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4[a]","-map","[v]","-map","[a]","-t","240","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-movflags","+faststart",destination]);
+ // CRAFTORIA main video: full-frame portrait 9:16, 4 minutes; no landscape letterboxing.
+ await run("ffmpeg",["-y","-i",source,"-t","240","-vf","scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p","-af","aresample=48000,loudnorm=I=-18:TP=-2:LRA=11,apad=pad_dur=4,afade=t=out:st=236:d=4","-t","240","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","192k","-movflags","+faststart",destination]);
  const check=await probeCraftVideo(destination);
- if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241||Math.abs(check.aspectRatio-16/9)>0.02)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: 4 dakika, 16:9 yatay görüntü ve doğal ses zorunlu");
+ if(!check.hasVideo||!check.hasAudio||check.duration<239||check.duration>241||Math.abs(check.aspectRatio-9/16)>0.02)throw new Error("CRAFTORIA ana video kalite kontrolü başarısız: 4 dakika, 9:16 tam ekran dikey görüntü ve doğal ses zorunlu");
  return check;
 }
 async function renderCraftoriaShort(source,destination,start){
- await run("ffmpeg",["-y","-ss",String(start),"-i",source,"-t","60","-filter_complex","[0:v]split=2[bg][fg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=14:1,eq=brightness=-0.12:saturation=0.75[bg];[fg]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[v];[0:a]aresample=48000,loudnorm=I=-18:TP=-2:LRA=11[a]","-map","[v]","-map","[a]","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","160k","-t","60","-movflags","+faststart",destination]);
+ await run("ffmpeg",["-y","-ss",String(start),"-i",source,"-t","60","-vf","scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p","-af","aresample=48000,loudnorm=I=-18:TP=-2:LRA=11","-c:v","libx264","-preset","veryfast","-crf","21","-c:a","aac","-b:a","160k","-t","60","-movflags","+faststart",destination]);
  const check=await probeCraftVideo(destination);
  if(!check.hasVideo||!check.hasAudio||check.duration<59||check.duration>61||Math.abs(check.aspectRatio-9/16)>0.02)throw new Error("CRAFTORIA Shorts kalite kontrolü başarısız: 60 saniye, 9:16 dikey görüntü ve doğal ses zorunlu: "+destination);
  return check;
@@ -373,7 +373,7 @@ async function craftoriaRenderSmoke(){
  console.log("Lisanslı kaynak doğrulandı:",footage.title,footage.license,footage.duration.toFixed(1),"s");
  const master=path.join(work,"craftoria-smoke-master.mp4");
  const masterCheck=await renderCraftoriaMaster(source,master,footage.focusMode);
- console.log("Ana video render testi:",masterCheck.duration.toFixed(1),"s;",masterCheck.width+"x"+masterCheck.height,"16:9 yatay; görüntü + doğal ses");
+ console.log("Ana video render testi:",masterCheck.duration.toFixed(1),"s;",masterCheck.width+"x"+masterCheck.height,"9:16 tam ekran dikey; görüntü + doğal ses");
  const starts=[0,60,120,180];
  for(let i=0;i<4;i++){
   const output=path.join(work,"craftoria-smoke-short-"+(i+1)+".mp4");
@@ -472,7 +472,7 @@ async function main(){
  if(responseText&&!Object.keys(data).length){throw new Error("Hazırlık API JSON yerine yanıt döndürdü (HTTP "+r.status+"): "+responseText.replace(/\\s+/g," ").slice(0,240));}
  if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error("Hazırlık API isteği başarısız (HTTP "+r.status+"): "+(data.error||"bilinmeyen sunucu hatası"));}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}if(data.skipped){console.log("Otomasyon güvenli biçimde atlandı:",data.reason||"başlangıç tarihi henüz gelmedi");return;}
- const {job,script,accessToken,visibility,targetDurationSeconds,resumeLongVideoIds=[],resumeShortVideoIds=[]}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("CRAFTORIA: lisanslı tek kaynak video, doğal atölye sesi, 9:16 kurgu; anlatım/altyazı/müzik eklenmeyecek.");script.language=job.language;
+ const {job,script,accessToken,visibility,targetDurationSeconds,resumeLongVideoIds=[],resumeShortVideoIds=[]}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("CRAFTORIA: 9:16 tam ekran dikey video; ana video 4 dakika, Shorts 60 saniye × 4.");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
