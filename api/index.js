@@ -413,10 +413,10 @@ export default async function handler(req,res){
     const times=job.content_type==="long"?(job.long_scheduled_publish_at?.length?job.long_scheduled_publish_at:[job.scheduled_publish_at]):(job.short_scheduled_publish_at||[]);
     return ids.length>0&&ids.every((id,index)=>id&&times[index]&&Number.isFinite(Date.parse(times[index])));
    });
-   if(!dueJobs.length)return json(res,200,{ok:true,checked:0,published:0,repaired:0,message:"Denetlenecek zamanlanmış video yok."});
+   if(!dueJobs.length)return json(res,200,{ok:true,checked:0,published:0,releasedVideos:0,alreadyPublicVideos:0,pendingVideos:0,repaired:0,warnings:[],message:"Denetlenecek zamanlanmış video yok."});
    const connection=await getConnection(db);if(!connection)return json(res,409,{ok:false,error:"YouTube bağlantısı bulunamadı"});
    const {client}=await freshAccessToken(connection),yt=google.youtube({version:"v3",auth:client});
-   let published=0,repaired=0;const warnings=[];
+   let published=0,repaired=0,releasedVideos=0,alreadyPublicVideos=0,pendingVideos=0;const warnings=[];
    for(const job of dueJobs){
     const ids=job.content_type==="long"?(job.long_video_ids?.length?job.long_video_ids:(job.long_video_id?[job.long_video_id]:[])):(job.short_video_ids||[]);
     const times=job.content_type==="long"?(job.long_scheduled_publish_at?.length?job.long_scheduled_publish_at:[job.scheduled_publish_at]):(job.short_scheduled_publish_at||[]);
@@ -428,6 +428,7 @@ export default async function handler(req,res){
       if(video.snippet?.channelId!==connection.channel_id)throw new Error("Video bağlı YouTube kanalına ait değil: "+ids[i]);
       const expectedAt=Date.parse(times[i]),actualAt=Date.parse(video.status?.publishAt||"");
       if(expectedAt>now.getTime()){
+       pendingVideos++;
        if(video.status?.privacyStatus==="private"&&(!Number.isFinite(actualAt)||Math.abs(actualAt-expectedAt)>60000)){
         const repairResponse=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"private",publishAt:new Date(expectedAt).toISOString()}}});
         const repairedAt=Date.parse(repairResponse.data.status?.publishAt||"");
@@ -441,6 +442,10 @@ export default async function handler(req,res){
        if(video.status?.uploadStatus!=="processed"&&video.processingDetails?.processingStatus!=="succeeded")throw new Error("Video YouTube tarafında hâlâ işleniyor; özel durumda bırakıldı ve sonraki 15 dakikalık kontrolde yeniden denenecek: "+ids[i]);
        const update=await yt.videos.update({part:["status"],requestBody:{id:ids[i],status:{privacyStatus:"public"}}});
        if(update.data.status?.privacyStatus!=="public")throw new Error("Yayın durumu doğrulanamadı: "+ids[i]);
+       releasedVideos++;
+      }else{
+       alreadyPublicVideos++;
+      }
       }
      }
      const verify=await yt.videos.list({part:["snippet","status"],id:ids});
@@ -454,7 +459,7 @@ export default async function handler(req,res){
      await db.from("agent_automation_jobs").update({error_message:("Yayın telafi kontrolü: "+message).slice(0,1000),updated_at:nowIso}).eq("id",job.id).eq("status","scheduled");
     }
    }
-   return json(res,200,{ok:true,checked:dueJobs.length,published,repaired,warnings});
+   return json(res,200,{ok:true,checked:dueJobs.length,published,releasedVideos,alreadyPublicVideos,pendingVideos,repaired,warnings});
   }
   if(path==="automation/prepare"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
