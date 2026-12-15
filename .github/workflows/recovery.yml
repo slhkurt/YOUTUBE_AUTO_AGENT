@@ -138,6 +138,52 @@ jobs:
           }
           NODE
 
+      - name: Cancel legacy horizontal CRAFTORIA releases
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cancel-legacy]')
+        env:
+          APP_BASE_URL: https://youtube-auto-agent.vercel.app
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          const jobs = [
+            { jobId: "480dbbf3-efad-4a2e-ab2c-6bd6fe4bd49e", label: "Bugünkü yatay ana video" },
+            { jobId: "df6f7ab8-e8cc-4563-aff5-27ae026996c9", label: "Eski yatay videodan üretilen dört Shorts" }
+          ];
+          for (const job of jobs) {
+            let lastError;
+            for (let attempt = 1; attempt <= 4; attempt++) {
+              try {
+                const response = await fetch(process.env.APP_BASE_URL + "/api/automation/cancel-scheduled", {
+                  method: "POST",
+                  headers: {
+                    Authorization: "Bearer " + process.env.AUTOMATION_SECRET,
+                    "Content-Type": "application/json"
+                  },
+                  body: JSON.stringify({ jobId: job.jobId }),
+                  signal: AbortSignal.timeout(30000)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (response.ok && data.ok === true) {
+                  console.log(job.label + " iptal edildi:", JSON.stringify(data));
+                  lastError = null;
+                  break;
+                }
+                if (response.status === 409) {
+                  throw new Error(job.label + " için kayıt artık planlı durumda değil; durum ayrıca doğrulanmalı: " + (data.error || "HTTP 409"));
+                }
+                if (![408, 425, 429, 500, 502, 503, 504].includes(response.status) || attempt === 4) {
+                  throw new Error(job.label + " iptal edilemedi: HTTP " + response.status + " " + (data.error || ""));
+                }
+                lastError = new Error("HTTP " + response.status);
+              } catch (error) {
+                lastError = error;
+                if (attempt === 4 || !/fetch failed|network|socket|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|timeout|HTTP (408|425|429|500|502|503|504)/i.test(String(error?.message || error))) throw error;
+              }
+              await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
+            }
+            if (lastError) throw lastError;
+          }
+          NODE
       - name: Reconcile scheduled YouTube public releases
         continue-on-error: true
         env:
