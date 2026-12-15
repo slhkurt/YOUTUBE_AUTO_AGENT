@@ -446,7 +446,6 @@ export default async function handler(req,res){
       }else{
        alreadyPublicVideos++;
       }
-      }
      }
      const verify=await yt.videos.list({part:["snippet","status"],id:ids});
      const allPublic=ids.length>0&&ids.every((id,index)=>{const video=(verify.data.items||[]).find(item=>item.id===id);return video?.snippet?.channelId===connection.channel_id&&video.status?.privacyStatus==="public"&&Date.parse(times[index]||"")<=now.getTime();});
