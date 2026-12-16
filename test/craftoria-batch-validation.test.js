@@ -56,6 +56,7 @@ test("CRAFTORIA batch validator accepts partial batches as recovery checkpoints"
     const result = await validateCraftoriaBatch({ root: data.root });
     assert.equal(result.full, false);
     assert.equal(result.completedScenes, 4);
+    assert.equal(result.nextSceneStart, 4);
     assert.deepEqual(result.missingScenes.slice(0, 3), [5, 6, 7]);
     assert.equal(result.missingScenes.length, 44);
   } finally {
