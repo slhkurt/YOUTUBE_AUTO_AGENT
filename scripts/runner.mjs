@@ -395,7 +395,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
  if(contentType==="long"){
   const media=await assemble(master);
   const finalScript={...script,ai_scene_count:media.sceneCount,audio_attribution:media.attribution,audio_source_url:media.audioSourceUrl,audio_license:media.audioLicense,ai_scene_prompts:media.prompts};
-  const uploadScript={...finalScript,description:(script.description||"")+"\\n\\nWorkshop sound attribution:\\n"+media.attribution+"\\nSource: "+media.audioSourceUrl+"\\nLicense: "+media.audioLicense};
+  const uploadScript={...finalScript,description:(script.description||"")+"\n\nWorkshop sound attribution:\n"+media.attribution+"\nSource: "+media.audioSourceUrl+"\nLicense: "+media.audioLicense};
   const thumb=path.join(work,"craftoria-thumbnail.jpg");
   try{await run("ffmpeg",["-y","-ss","35","-i",master,"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720","-frames:v","1",thumb]);}catch(error){console.warn("CRAFTORIA thumbnail render skipped:",String(error.message||error).slice(0,180));}
   const id=resumeLongVideoIds[0]||await uploadVideo(youtube,master,uploadScript,"private",false,id=>checkpointUploadedVideo(job.id,id));
@@ -426,7 +426,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
   for(let i=ids.length;i<4;i++){
    const item=items[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");await renderCraftoriaShort(source,file,starts[i]);
    const relatedLongUrl=job.source_long_video_id?"https://www.youtube.com/watch?v="+encodeURIComponent(job.source_long_video_id):"";
-   const shortDescription=[item.description||"",relatedLongUrl?"Watch the full workshop video: "+relatedLongUrl:"","Workshop sound attribution: "+(script.audio_attribution||"See the related main video.")].filter(Boolean).join("\\n\\n");
+   const shortDescription=[item.description||"",relatedLongUrl?"Watch the full workshop video: "+relatedLongUrl:"","Workshop sound attribution: "+(script.audio_attribution||"See the related main video.")].filter(Boolean).join("\n\n");
    const payload={...script,title:item.title,description:shortDescription,short_title:item.title,short_description:shortDescription,tags:item.tags||script.tags||[]};
    const id=await uploadVideo(youtube,file,payload,"private",true,id=>checkpointUploadedVideo(job.id,id));ids.push(id);
    console.log("CRAFTORIA AI Shorts",i+1,"özel yüklendi:",id);
