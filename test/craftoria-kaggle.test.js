@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+test("CRAFTORIA Kaggle smoke notebook is configured for free GPU validation only", () => {
+  const notebook = JSON.parse(fs.readFileSync(new URL("../kaggle/craftoria-ai-scene-smoke.ipynb", import.meta.url), "utf8"));
+  assert.equal(notebook.nbformat, 4);
+  assert.equal(notebook.metadata.kaggle.isGpuEnabled, true);
+  assert.equal(notebook.metadata.kaggle.isInternetEnabled, true);
+  const source = notebook.cells.filter(cell => cell.cell_type === "code").flatMap(cell => cell.source).join("");
+  assert.match(source, /Wan-AI\/Wan2\.1-T2V-1\.3B-Diffusers/);
+  assert.match(source, /craftoria_scene_test\.mp4/);
+  assert.match(source, /audio': False/);
+  assert.doesNotMatch(source, /youtube\.videos\.insert|uploadVideo\(/i);
+});
