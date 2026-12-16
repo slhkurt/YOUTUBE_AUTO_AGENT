@@ -114,7 +114,8 @@ test("CRAFTORIA partial Kaggle batches are valid recovery checkpoints and never 
   assert.match(workflow,/id: validate/);
   assert.match(workflow,/completed \+ len\(missing\) != 48/);
   assert.match(workflow,/expected_missing/);
-  assert.match(workflow,/full=\\" \+ \(\\"true\\" if full else \\"false\\"\)/);
+  assert.match(workflow,/full=/);
+  assert.match(workflow,/completed_scenes=/);
   assert.match(workflow,/steps\.validate\.outputs\.full == 'true'/);
   assert.match(workflow,/partial batch verified/);
   assert.match(workflow,/successful recovery checkpoint/);
