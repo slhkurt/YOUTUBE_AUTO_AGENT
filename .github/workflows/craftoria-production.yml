@@ -302,6 +302,7 @@ jobs:
 
       - name: Persist private Kaggle production batch for future resume
         if: always()
+        continue-on-error: true
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
