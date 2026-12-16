@@ -85,3 +85,13 @@ Termux'ta şu komutu üç ayrı kez çalıştırın ve her çıktıyı farklı y
 Google Cloud Console'da aynı OAuth istemcisinin bulunduğu projede **YouTube Reporting API** hizmetini etkinleştirin. `yt-analytics.readonly` kapsamı, kanalın `channel_reach_basic_a1` günlük thumbnail gösterim/CTR raporunu oluşturup indirmek için kullanılır. İlk raporun hazırlanması 24 saate kadar sürebilir; bu nedenle ilk gün CTR boş görünmesi normaldir. YouTube Analytics API'nin `audienceWatchRatio` değeri 30 saniyeye en yakın retention örneği olarak gösterilir; Studio Intro metriğiyle aynı değildir. Shorts `engagedViews / views` oranı yalnızca yaklaşık etkileşim göstergesidir; API resmî kaydırıp geçme yüzdesini sağlamaz.
 
 `analytics-sync.yml` her gün 11:30 Türkiye saatinde `/api/youtube/analytics/sync` çağrısı yapar. Bu işlem yalnızca Analytics raporlarını okur ve Supabase'e kaydeder; video oluşturmaz veya yayınlamaz. Manuel yenileme yönetim panelindeki Analytics bölümünden yapılabilir.
+
+
+## CRAFTORIA özgün AI paketinin günlük çalışana aktarılması
+
+- Kaggle üretim iş akışı başarılı tamamlandığında `craftoria-ready-media-<run_id>` adlı 7 günlük artifact oluşturur.
+- Artifact; 4 dakikalık master, aynı projeden dört Shorts, üretim metadata'sı, manifest ve job brief içerir.
+- Günlük worker, GitHub Actions'ın yerleşik `github.token` erişimiyle önceki uzun videonun `package_run_id` değerine göre **aynı** artifact'i indirir. Paket kimliği, SHA-256, süre, ses ve 9:16 kontrolleri geçmeden YouTube yüklemesi başlamaz.
+- Uzun video işine paket kimliği yüklemeden önce Supabase iş kaydına yazılır; böylece yarıda kalan iş tekrarlandığında başka bir pakete kaymaz.
+- API tarafındaki Vercel Production değişkeni `CRAFTORIA_PIPELINE_READY` ve GitHub Repository Variable `CRAFTORIA_PIPELINE_READY` ayrı güvenlik kapılarıdır. İkisi de başlangıçta kapalı kalmalıdır. Gerçek 48 sahne üretimi, tam medya paketi ve YouTube OAuth yenilemesi doğrulanmadan `true` yapılmamalıdır.
+- Supabase otomasyon ayarı `enabled=false` kalmalıdır. Bu ayar, yayınları otomatik açan son kapıdır.
