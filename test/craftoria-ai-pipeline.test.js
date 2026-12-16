@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { validateCraftoriaManifest, assembleCraftoriaMaster } from "../lib/craftoria-ai-pipeline.js";
+
+async function fixture({durationA=120,durationB=120,license="CC0",sha256}={}) {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"craftoria-ai-test-"));
+  await fs.writeFile(path.join(dir,"scene-a.mp4"),Buffer.alloc(12000,1));
+  await fs.writeFile(path.join(dir,"scene-b.mp4"),Buffer.alloc(12000,2));
+  await fs.writeFile(path.join(dir,"workshop.wav"),Buffer.alloc(12000,3));
+  const manifest={schema_version:1,project:"CRAFTORIA",format:"9:16",scenes:[
+    {file:"scene-a.mp4",duration_seconds:durationA,prompt:"Original AI woodworking close-up with hands sanding walnut, no face or text.",...(sha256?{sha256}:{})},
+    {file:"scene-b.mp4",duration_seconds:durationB,prompt:"Original AI workshop detail with realistic tools and wood grain, no face or text."}
+  ],audio:{file:"workshop.wav",license,source_url:"https://archive.org/details/example-sound",attribution:"Workshop recording by Example Creator, CC0."}};
+  const manifestPath=path.join(dir,"manifest.json");await fs.writeFile(manifestPath,JSON.stringify(manifest));
+  return {dir,manifestPath,manifest};
+}
+test("CRAFTORIA manifest accepts valid 240-second original AI scene pack and commercial-use sound",async()=>{
+  const f=await fixture();
+  try{const result=await validateCraftoriaManifest(f.manifestPath);assert.equal(result.scenes.length,2);assert.equal(result.totalDuration,240);assert.equal(result.audio.license,"CC0");assert.match(result.scenes[0].sha256,/^[a-f0-9]{64}$/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
+test("CRAFTORIA manifest rejects wrong total duration",async()=>{
+  const f=await fixture({durationA:100,durationB:100});
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/toplam süresi/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
+test("CRAFTORIA manifest rejects non-commercial sound licenses",async()=>{
+  const f=await fixture({license:"CC BY-NC 4.0"});
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/lisansı ticari kullanıma uygun/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
+test("CRAFTORIA manifest rejects path traversal",async()=>{
+  const f=await fixture();f.manifest.scenes[0].file="../outside.mp4";await fs.writeFile(f.manifestPath,JSON.stringify(f.manifest));
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/dışına çıkamaz/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
+test("CRAFTORIA manifest rejects tampered scene checksums",async()=>{
+  const f=await fixture({sha256:"0".repeat(64)});
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/SHA-256/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
+test("CRAFTORIA assembler normalizes each AI scene and mixes attributed workshop sound",async()=>{
+  const f=await fixture();const commands=[];
+  try{
+    const result=await assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async(cmd,args)=>{commands.push({cmd,args});},probe:async()=>({hasVideo:true,hasAudio:true,duration:240,width:720,height:1280,aspectRatio:9/16})});
+    assert.equal(result.sceneCount,2);assert.equal(result.audioLicense,"CC0");assert.equal(commands.length,3);
+    assert.ok(commands[0].args.includes("scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p"));
+    assert.ok(commands[2].args.includes("workshop.wav")===false);
+    assert.ok(commands[2].args.some(arg=>String(arg).includes("workshop.wav")));
+  }finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
