@@ -7,7 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import { google } from "googleapis";
 import { isGoogleReauthRequired, GOOGLE_REAUTH_REQUIRED_MESSAGE } from "../lib/youtube-auth.js";
 
-// Disabled until original AI-generated scenes are integrated; legacy stock-footage rendering is not an acceptable fallback.
+// Explicit feature flag: only enable after the verified Kaggle package handoff and YouTube upload path pass end-to-end checks; legacy stock footage is never a fallback.
 const CRAFTORIA_PIPELINE_READY=process.env.CRAFTORIA_PIPELINE_READY==="true";
 const withTimeout=(promise,ms,label)=>Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+" zaman aşımı")),ms))]);
 const json=(res,status,body)=>{res.statusCode=status;res.setHeader("Content-Type","application/json; charset=utf-8");res.setHeader("Cache-Control","no-store");res.end(JSON.stringify(body));};
