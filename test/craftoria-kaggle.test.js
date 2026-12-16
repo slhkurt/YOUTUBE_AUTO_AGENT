@@ -121,6 +121,8 @@ test("CRAFTORIA partial Kaggle batches are validated, checkpointed and never ren
   const validator=fs.readFileSync(new URL("../lib/craftoria-batch-validation.js",import.meta.url),"utf8");
   assert.match(workflow,/id: validate/);
   assert.match(workflow,/validateCraftoriaBatch/);
+  assert.match(workflow,/next_scene_start=/);
+  assert.match(workflow,/result\.nextSceneStart/);
   assert.match(workflow,/steps\.validate\.outputs\.full == 'true'/);
   assert.match(workflow,/Persist private Kaggle production batch for future resume/);
   assert.match(workflow,/previous_batch_dataset/);
