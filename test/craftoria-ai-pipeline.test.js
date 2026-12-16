@@ -68,3 +68,11 @@ test("CRAFTORIA assembly rejects short workshop audio rather than looping it",as
   try{await assert.rejects(()=>assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async()=>{},probe:async(file)=>({hasVideo:!file.endsWith("workshop.wav"),hasAudio:!file.includes("scene-"),duration:file.endsWith("workshop.wav")?30:file.includes("scene-")?5:240,width:720,height:1280,aspectRatio:9/16})}),/en az 239 saniye/);}
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
+test("CRAFTORIA runner uses only manifest-selected Shorts highlights and remains readiness-gated",async()=>{
+  const runner=await fs.readFile(new URL("../scripts/runner.mjs",import.meta.url),"utf8");
+  assert.match(runner,/CRAFTORIA_PIPELINE_READY!==\\"true\\"/);
+  assert.match(runner,/const segments=script\.short_segments\|\|\[\]/);
+  assert.match(runner,/renderCraftoriaShort\(source,file,plan\.start\)/);
+  assert.match(runner,/plan\.hook/);
+  assert.doesNotMatch(runner,/const starts=\[0,60,120,180\]/);
+});
