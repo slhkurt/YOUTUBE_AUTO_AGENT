@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -45,7 +46,7 @@ test("CRAFTORIA package renderer creates a verified master and four highlight Sh
 });
 
 test("CRAFTORIA production workflow renders and retains a validated master plus four Shorts",()=>{
-  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  const workflow=fsSync.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(workflow,/assemble-craftoria-package\.mjs/);
   assert.match(workflow,/craftoria-ready-media-/);
   assert.match(workflow,/craftoria-short-4\.mp4/);
