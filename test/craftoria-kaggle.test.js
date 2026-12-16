@@ -39,3 +39,15 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
   assert.match(source,/CRAFTORIA_SCENE_END/);
   assert.match(source,/youtube/i);
 });
+test("CRAFTORIA production notebook describes resumable 48-scene original AI generation",async()=>{
+  const notebook=JSON.parse(await fs.readFile(new URL("../kaggle/craftoria-production.ipynb",import.meta.url),"utf8"));
+  const source=notebook.cells.flatMap(cell=>cell.source||[]).join("");
+  assert.match(source,/Wan-AI\/Wan2\.1-T2V-1\.3B-Diffusers/);
+  assert.match(source,/len\(prompts\) == 48/);
+  assert.match(source,/sha256/);
+  assert.match(source,/craftoria-production-batch/);
+  assert.match(source,/workshop-audio\.wav/);
+  assert.match(source,/CRAFTORIA_SCENE_START/);
+  assert.match(source,/CRAFTORIA_SCENE_END/);
+  assert.match(source,/youtube/i);
+});
