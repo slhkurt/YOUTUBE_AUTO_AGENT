@@ -301,11 +301,10 @@ jobs:
           else:
               print("CRAFTORIA partial batch verified:", completed, "scenes; missing:", len(missing))
               print("This run is a successful recovery checkpoint, not a publishable video package.")
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+                  summary.write("### CRAFTORIA partial GPU batch\n")
+                  summary.write(f"Validated {completed}/48 scenes. No video will be rendered or published. Use the private dataset ref produced below as previous_batch_dataset and continue from the next scene index.\n")
           PY
-          if [ "\${{ steps.validate.outputs.full }}" = "false" ]; then
-            echo "### CRAFTORIA partial GPU batch" >> "$GITHUB_STEP_SUMMARY"
-            echo "Validated \${{ steps.validate.outputs.completed_scenes }}/48 scenes. No video will be rendered or published. Use the private dataset ref produced below as previous_batch_dataset and continue from the next scene index." >> "$GITHUB_STEP_SUMMARY"
-          fi
 
       - name: Install renderer dependencies
         if: steps.validate.outputs.full == 'true'
