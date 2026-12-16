@@ -36,8 +36,8 @@ jobs:
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
-      KERNEL_SLUG: craftoria-production-${{ github.run_id }}
-      DATASET_SLUG: craftoria-production-input-${{ github.run_id }}
+      KERNEL_SLUG: craftoria-production-${{ github.run_id }}-${{ github.run_attempt }}
+      DATASET_SLUG: craftoria-production-input-${{ github.run_id }}-${{ github.run_attempt }}
       PREVIOUS_BATCH_DATASET: ${{ inputs.previous_batch_dataset }}
       TOPIC: ${{ inputs.topic }}
     steps:
@@ -107,6 +107,7 @@ jobs:
           DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/craftoria-production-input/workshop-audio.wav")"
           awk -v d="$DURATION" 'BEGIN { if (d < 239 || d > 241) exit 1 }' || { echo "::error::Workshop audio must be 239-241 seconds; got $DURATION"; exit 1; }
           echo "Verified workshop audio duration: $DURATION seconds"
+          rm -f "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3" "$RUNNER_TEMP/craftoria-production-input/audio-source.json"
 
       - name: Create private Kaggle input dataset
         working-directory: ${{ runner.temp }}/craftoria-production-input
@@ -221,6 +222,38 @@ jobs:
               raise SystemExit("Workshop audio missing or checksum mismatch")
           print("CRAFTORIA production package verified: 48 unique scenes, audio, manifest, checksums.")
           PY
+
+      - name: Persist private Kaggle production batch for future resume
+        if: always()
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          set -euo pipefail
+          ZIP="$(find "$RUNNER_TEMP/craftoria-production-output" -type f -name craftoria-production-batch.zip -size +100k -print -quit)"
+          if [ -z "$ZIP" ]; then
+            echo "No recoverable Kaggle batch archive was returned."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/craftoria-recovery-dataset"
+          cp "$ZIP" "$RUNNER_TEMP/craftoria-recovery-dataset/craftoria-production-batch.zip"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const slug = "craftoria-production-output-" + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
+          const metadata = {
+            title: "CRAFTORIA Production Batch " + process.env.GITHUB_RUN_ID,
+            id: process.env.KAGGLE_USERNAME + "/" + slug,
+            licenses: [{ name: "CC0-1.0" }],
+            isPrivate: true
+          };
+          fs.writeFileSync(process.env.RUNNER_TEMP + "/craftoria-recovery-dataset/dataset-metadata.json", JSON.stringify(metadata, null, 2));
+          fs.writeFileSync(process.env.GITHUB_OUTPUT, "dataset_ref=" + metadata.id + "\\n", { flag: "a" });
+          NODE
+          cd "$RUNNER_TEMP/craftoria-recovery-dataset"
+          kaggle datasets create -p . --dir-mode zip
+          echo "### Private Kaggle production dataset" >> "$GITHUB_STEP_SUMMARY"
+          echo "Dataset ref: `$KAGGLE_USERNAME/craftoria-production-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pass this ref as previous_batch_dataset on a later run to restore generated scenes." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload production artifact (including partial recovery archive)
         if: always()
