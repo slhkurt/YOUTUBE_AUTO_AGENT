@@ -297,6 +297,7 @@ jobs:
             ${{ runner.temp }}/craftoria-ready-media/manifest.json
             ${{ runner.temp }}/craftoria-ready-media/craftoria_job.json
           retention-days: 7
+          overwrite: true
           if-no-files-found: error
 
       - name: Persist private Kaggle production batch for future resume
