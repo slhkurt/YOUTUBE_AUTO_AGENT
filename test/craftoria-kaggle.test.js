@@ -135,3 +135,16 @@ test("CRAFTORIA partial Kaggle batches are validated, checkpointed and never ren
   assert.match(validator,/CRAFTORIA scene checksum mismatch/);
   assert.match(validator,/audio\.license !== "CC0"/);
 });
+
+test("CRAFTORIA production notebook preserves dependency and runtime tracebacks as Kaggle output artifacts",()=>{
+  const notebook=JSON.parse(fs.readFileSync(new URL("../kaggle/craftoria-production.ipynb",import.meta.url),"utf8"));
+  const source=notebook.cells.filter(cell=>cell.cell_type==="code").flatMap(cell=>cell.source||[]).join("");
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(source,/craftoria-production-error\\.log/);
+  assert.match(source,/PIP INSTALL FAILURE/);
+  assert.match(source,/traceback\\.format_exc\\(\\)/);
+  assert.match(source,/CUDA available/);
+  assert.match(workflow,/Preserve Kaggle diagnostics on success or failure/);
+  assert.match(workflow,/craftoria-production-output\\/\\*\\.log/);
+  assert.match(workflow,/tail -n 500/);
+});
