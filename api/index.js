@@ -295,6 +295,30 @@ export default async function handler(req,res){
  const requestUrl=new URL(req.url,"https://local.invalid");const rawPath=requestUrl.searchParams.get("path")||requestUrl.pathname.split("/").slice(2).join("/");const path=rawPath.endsWith("/")?rawPath.slice(0,-1):rawPath;
  try{
   if(path==="health"&&req.method==="GET"){const e=process.env;return json(res,200,{ok:true,service:"youtube-auto-agent",database:Boolean(e.SUPABASE_URL&&(e.SUPABASE_SERVICE_ROLE_KEY||e.SUPABASE_SECRET_KEY)),ai:Boolean(e.GEMINI_API_KEY),youtube:Boolean(e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&e.TOKEN_ENCRYPTION_SECRET),automation:Boolean(e.AUTOMATION_SECRET),runner:"github-actions-cloud",craftoriaAiVideoPipelineReady:CRAFTORIA_PIPELINE_READY});}
+  if(path==="craftoria/production-brief"&&req.method==="POST"){
+   if(!requireAutomation(req,res))return;
+   const body=await getBody(req),topic=String(body.topic||"Restoring a vintage wooden hand plane with traditional hand tools").trim().slice(0,240);
+   if(topic.length<12)return json(res,400,{ok:false,error:"Üretim konusu en az 12 karakter olmalı"});
+   if(!process.env.GEMINI_API_KEY)return json(res,503,{ok:false,error:"Gemini API anahtarı eksik"});
+   const db=supabase();
+   const [{data:seoData,error:seoError},{data:settingsData,error:settingsError}]=await Promise.all([
+    db.from("agent_channel_seo").select("keywords,content_pillars").eq("id",true).maybeSingle(),
+    db.from("agent_automation_settings").select("language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle").eq("id",true).maybeSingle()
+   ]);
+   if(seoError)throw seoError;if(settingsError)throw settingsError;
+   const settings={active_pillar:"Woodworking projects and handmade builds",content_pillars:seoData?.content_pillars||["Woodworking projects and handmade builds"],seo_keywords:seoData?.keywords||[],long_video_minutes:4,shorts_seconds:60,shorts_per_cycle:4};
+   const script=await withTimeout(generateCraftoriaBrief(topic,"en",settings,[],{}),52000,"CRAFTORIA AI brief generation");
+   const audio={
+    file:"workshop-audio.wav",
+    source_url:"https://freesound.org/people/walthamstow_walker/sounds/564163/",
+    download_url:"https://cdn.freesound.org/previews/564/564163_12143735-lq.mp3",
+    license:"CC0",
+    attribution:"Some woodwork tools by walthamstow_walker — Freesound — CC0 / Public Domain",
+    duration_seconds:414.568,
+    description:"Natural recordings of hand planing, a tape measure, battery drilling, tenon sawing and ripping a walnut board. The workflow uses a 240-second trimmed section; the source recording is CC0 and requires no attribution."
+   };
+   return json(res,200,{ok:true,format:"craftoria-production-input-v1",script,audio});
+  }
   if(path==="auth/login"&&req.method==="POST"){const b=await getBody(req);if(!process.env.APP_ACCESS_PASSWORD||!process.env.SESSION_SECRET)return json(res,503,{ok:false,error:"APP_ACCESS_PASSWORD ve SESSION_SECRET ayarlanmalı"});if(!timingSafe(b.password,process.env.APP_ACCESS_PASSWORD))return json(res,401,{ok:false,error:"Parola hatalı"});setSession(res);return json(res,200,{ok:true});}
   if(path==="auth/logout"&&req.method==="POST"){res.setHeader("Set-Cookie","yaa_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");return json(res,200,{ok:true});}
   if(path==="youtube/connect"&&req.method==="GET"){if(!requireSession(req,res))return;if(!process.env.SESSION_SECRET)return json(res,503,{ok:false,error:"SESSION_SECRET ayarlanmamış"});const payload=Date.now()+"."+crypto.randomBytes(24).toString("hex");const state=payload+"."+hmac("oauth:"+payload);const c=oauth();return redirect(res,c.generateAuthUrl({access_type:"offline",prompt:"consent",scope:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/youtube.force-ssl","https://www.googleapis.com/auth/yt-analytics.readonly"],state}));}
