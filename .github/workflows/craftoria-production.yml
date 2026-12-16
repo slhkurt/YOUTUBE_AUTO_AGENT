@@ -203,7 +203,11 @@ jobs:
             set -e
             echo "Kaggle production status ($attempt/350): $status"
             if [ "$code" -ne 0 ]; then
-              if [ "$attempt" -le 12 ] && echo "$status" | grep -Eqi 'kernels\.get.*denied|permission.*denied|not found|429|500|502|503|504|temporarily unavailable|timed out|connection reset'; then
+              if echo "$status" | grep -Eqi 'kernels\.get.*denied|permission.*denied|forbidden|access denied|not authorized'; then
+                echo "::error::Kaggle rejected access to the submitted kernel. Check that KAGGLE_USERNAME owns the API token, the kernel id matches its title slug, and the private input dataset is accessible. This is not retried because permission failures are not transient."
+                exit "$code"
+              fi
+              if [ "$attempt" -le 12 ] && echo "$status" | grep -Eqi 'not found|404|429|500|502|503|504|temporarily unavailable|timed out|connection reset'; then
                 sleep 60
                 continue
               fi
