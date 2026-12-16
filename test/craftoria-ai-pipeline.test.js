@@ -54,8 +54,8 @@ test("CRAFTORIA assembler refuses landscape AI scenes before rendering",async()=
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
 test("CRAFTORIA manifest rejects overlapping Shorts selections",async()=>{
-  const f=await fixture();f.manifest.shorts[1].start_seconds=30;await fs.writeFile(f.manifestPath,JSON.stringify(f.manifest));
-  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/birbiriyle çakışamaz/);}
+  const f=await fixture();f.manifest.shorts[1].start_seconds=29;await fs.writeFile(f.manifestPath,JSON.stringify(f.manifest));
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/en az 30 saniye farklı/);}
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
 test("CRAFTORIA assembly rejects short or missing workshop audio rather than looping it",async()=>{
