@@ -6,7 +6,7 @@ Validate whether a free Kaggle GPU session can generate original CRAFTORIA works
 ## Run
 1. Sign in to Kaggle and open the repository notebook: `kaggle/craftoria-ai-scene-smoke.ipynb`.
 2. Select **GPU T4** (or the free GPU accelerator available to your account) and enable Internet.
-3. Run all cells. The notebook generates one approximately five-second 480×832 vertical clip.
+3. Run all cells. The notebook generates one approximately one-second 320×576 vertical clip (17 frames, 8 inference steps). This is a fast compatibility/performance smoke test, not a quality sample.
 4. Download `craftoria_scene_test.mp4` and `craftoria_scene_test.json` from the notebook output.
 
 ## Acceptance checks
