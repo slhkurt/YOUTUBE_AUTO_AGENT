@@ -307,13 +307,14 @@ jobs:
           });
           await appendFile(process.env.GITHUB_OUTPUT,
             "full=" + String(result.full) + "\n" +
-            "completed_scenes=" + String(result.completedScenes) + "\n"
+            "completed_scenes=" + String(result.completedScenes) + "\n" +
+            "next_scene_start=" + String(result.nextSceneStart) + "\n"
           );
           console.log("CRAFTORIA batch validated:", JSON.stringify(result));
           if (!result.full) {
             await appendFile(process.env.GITHUB_STEP_SUMMARY,
               "### CRAFTORIA partial GPU batch\n" +
-              "Validated " + result.completedScenes + "/48 scenes. No video will be rendered or published. Use the private dataset ref produced below as previous_batch_dataset and continue from the next missing scene.\n"
+              "Validated " + result.completedScenes + "/48 scenes. Next scene_start: " + result.nextSceneStart + ". Set scene_end to at most " + Math.min(48, result.nextSceneStart + 8) + " for the next batch. No video will be rendered or published. Use the private dataset ref produced below as previous_batch_dataset.\n"
             );
           }
           NODE
