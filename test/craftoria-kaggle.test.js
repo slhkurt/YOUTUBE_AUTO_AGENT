@@ -93,6 +93,8 @@ test("CRAFTORIA package is attached to the rendering job before any YouTube uplo
   assert.match(api,/automation\/attach-craftoria-package/);
   assert.match(api,/job\.status!=="rendering"\|\|job\.content_type!=="long"/);
   assert.match(api,/existingPackageId&&existingPackageId!==packageRunId/);
+  assert.match(api,/script_json->>package_run_id/);
+  assert.match(api,/Bu CRAFTORIA üretim paketi başka bir ana video işinde kullanılmış/);
   assert.match(runner,/api\/automation\/attach-craftoria-package/);
   assert.match(runner,/attachedData\.attached!==true/);
 });
