@@ -252,44 +252,67 @@ jobs:
           kaggle kernels output "$KAGGLE_USERNAME/$KERNEL_SLUG" -p "$RUNNER_TEMP/craftoria-production-output" || true
           find "$RUNNER_TEMP/craftoria-production-output" -maxdepth 3 -type f -printf '%p %s bytes\n' | head -100
 
-      - name: Validate complete 48-scene production package
+      - name: Validate CRAFTORIA batch and detect full package
+        id: validate
         if: success()
         run: |
           python - <<'PY'
-          import json, hashlib
+          import json, hashlib, os
           from pathlib import Path
-          root = Path(__import__('os').environ['RUNNER_TEMP']) / 'craftoria-production-output'
+          root = Path(os.environ['RUNNER_TEMP']) / 'craftoria-production-output'
           report_path = next(root.rglob('production-report.json'), None)
           manifest_path = next(root.rglob('manifest.json'), None)
           archive_path = next(root.rglob('craftoria-production-batch.zip'), None)
           if not report_path or not manifest_path or not archive_path or archive_path.stat().st_size < 100000:
-              raise SystemExit("Missing production report, manifest or scene archive")
+              raise SystemExit("Missing production report, manifest or recoverable scene archive")
           report = json.loads(report_path.read_text())
           manifest = json.loads(manifest_path.read_text())
-          if report.get('ok') is not True or report.get('completed_scenes') != 48 or report.get('missing_scenes'):
-              raise SystemExit("Production report is incomplete: " + json.dumps(report))
-          if len(manifest.get('scenes', [])) != 48:
-              raise SystemExit("Manifest must contain exactly 48 scenes")
-          for item in manifest['scenes']:
-              path = (manifest_path.parent / item['file']).resolve()
+          scenes = manifest.get('scenes', [])
+          completed = report.get('completed_scenes')
+          missing = report.get('missing_scenes')
+          if not isinstance(completed, int) or completed != len(scenes) or not isinstance(missing, list):
+              raise SystemExit("Production report and manifest scene counts disagree: " + json.dumps(report))
+          if completed < 1 or completed > 48 or completed + len(missing) != 48:
+              raise SystemExit("Scene batch is outside the valid 1-48 range: " + json.dumps(report))
+          seen = set()
+          for item in scenes:
+              name = item.get('file', '')
+              if not name.startswith('scenes/scene-') or name in seen:
+                  raise SystemExit("Unexpected or duplicate scene path: " + str(name))
+              seen.add(name)
+              path = (manifest_path.parent / name).resolve()
               if not path.is_file() or path.stat().st_size < 10000:
-                  raise SystemExit("Missing/empty AI scene: " + item['file'])
+                  raise SystemExit("Missing/empty AI scene: " + name)
               digest = hashlib.sha256(path.read_bytes()).hexdigest()
               if digest != item.get('sha256'):
-                  raise SystemExit("Scene checksum mismatch: " + item['file'])
+                  raise SystemExit("Scene checksum mismatch: " + name)
           audio = manifest.get('audio', {})
-          audio_path = manifest_path.parent / audio.get('file', '')
+          audio_path = (manifest_path.parent / audio.get('file', '')).resolve()
           if not audio_path.is_file() or hashlib.sha256(audio_path.read_bytes()).hexdigest() != audio.get('sha256'):
               raise SystemExit("Workshop audio missing or checksum mismatch")
-          print("CRAFTORIA production package verified: 48 unique scenes, audio, manifest, checksums.")
+          full = completed == 48 and report.get('ok') is True and not missing
+          if full and len(scenes) != 48:
+              raise SystemExit("Full package must contain exactly 48 scenes")
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write("full=" + ("true" if full else "false") + "\n")
+              output.write("completed_scenes=" + str(completed) + "\n")
+          if full:
+              print("CRAFTORIA full package verified: 48 scenes, workshop audio, manifest and SHA-256 checksums.")
+          else:
+              print("CRAFTORIA partial batch verified:", completed, "scenes; missing:", len(missing))
+              print("This run is a successful recovery checkpoint, not a publishable video package.")
           PY
+          if [ "\${{ steps.validate.outputs.full }}" = "false" ]; then
+            echo "### CRAFTORIA partial GPU batch" >> "$GITHUB_STEP_SUMMARY"
+            echo "Validated \${{ steps.validate.outputs.completed_scenes }}/48 scenes. No video will be rendered or published. Use the private dataset ref produced below as previous_batch_dataset and continue from the next scene index." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Install renderer dependencies
-        if: success()
+        if: steps.validate.outputs.full == 'true'
         run: npm ci
 
       - name: Render and validate the 4-minute master plus four AI-selected Shorts
-        if: success()
+        if: steps.validate.outputs.full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -307,7 +330,7 @@ jobs:
           test -s "$OUTPUT/craftoria-production.json"
 
       - name: Upload rendered CRAFTORIA media package
-        if: success()
+        if: steps.validate.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: craftoria-ready-media-${{ github.run_id }}
