@@ -71,7 +71,7 @@ test("CRAFTORIA production brief endpoint is automation-secret protected and use
 });
 test("CRAFTORIA runner normalizes Gemini start_seconds before the Shorts renderer reads start",()=>{
   const runner=fs.readFileSync(new URL("../scripts/runner.mjs",import.meta.url),"utf8");
-  assert.match(runner,/start:Number\(item\?\.start\?\.start_seconds\)/);
+  assert.match(runner,/start:Number\(item\?\.start\?\?item\?\.start_seconds\)/);
   assert.match(runner,/script\.short_segments=normalizeCraftoriaShortSegments\(script\.short_segments\)/);
   assert.match(runner,/duration!==60/);
   assert.match(runner,/en az 30 saniye farklı/);
