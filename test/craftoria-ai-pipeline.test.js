@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import { validateCraftoriaManifest, assembleCraftoriaMaster } from "../lib/craftoria-ai-pipeline.js";
 
 async function fixture({lastDuration=5,license="CC0",sha256}={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"craftoria-ai-test-"));
   const scenes=[];
-  for(let i=0;i<48;i++){const file="scene-"+String(i+1).padStart(2,"0")+".mp4";await fs.writeFile(path.join(dir,file),Buffer.alloc(12000,i+1));scenes.push({file,duration_seconds:i===47?lastDuration:5,prompt:"Original AI woodworking close-up, realistic hands sanding walnut with a hand tool, no face and no text.",...(i===0&&sha256?{sha256}:{})});}
+  for(let i=0;i<48;i++){const file="scene-"+String(i+1).padStart(2,"0")+".mp4";const bytes=Buffer.alloc(12000,i+1);await fs.writeFile(path.join(dir,file),bytes);scenes.push({file,duration_seconds:i===47?lastDuration:5,prompt:"Original AI woodworking close-up, realistic hands sanding walnut with a hand tool, no face and no text.",sha256:i===0&&sha256?sha256:crypto.createHash("sha256").update(bytes).digest("hex")});}
   await fs.writeFile(path.join(dir,"workshop.wav"),Buffer.alloc(12000,3));
   const manifest={schema_version:1,project:"CRAFTORIA",format:"9:16",target_duration_seconds:240,scenes,shorts:[{start_seconds:0,hook:"Close-up wood shaping detail"},{start_seconds:60,hook:"Precision toolwork in progress"},{start_seconds:120,hook:"Fine sanding texture reveal"},{start_seconds:180,hook:"Final workshop finish reveal"}],audio:{file:"workshop.wav",license,source_url:"https://archive.org/details/example-sound",attribution:"Workshop recording by Example Creator, CC0."}};
   const manifestPath=path.join(dir,"manifest.json");await fs.writeFile(manifestPath,JSON.stringify(manifest));
@@ -87,4 +88,9 @@ test("CRAFTORIA Gemini brief requests four AI-selected Shorts highlight windows"
   assert.match(api,/"short_segments":\[\{"start_seconds":integer,"hook":string\} x4\]/);
   assert.match(api,/shortSegments|short_segments/);
   assert.match(api,/highlightStarts/);
+});
+test("CRAFTORIA manifest rejects a scene that does not match the approved AI prompt set",async()=>{
+  const f=await fixture();const expected=Array(48).fill("Different AI prompt, no face, no text, same workshop scene.");
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath,{expectedScenePrompts:expected}),/promptuyla eşleşmiyor/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
