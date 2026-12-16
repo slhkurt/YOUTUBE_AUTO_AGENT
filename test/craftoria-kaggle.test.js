@@ -22,6 +22,8 @@ test("Kaggle workflow only runs manually and never uploads to YouTube", () => {
   assert.match(workflow, /workflow_dispatch/);
   assert.match(workflow, /KAGGLE_USERNAME/);
   assert.match(workflow, /KAGGLE_KEY/);
+  assert.match(workflow, /github\.run_id/);
+  assert.match(workflow, /KernelWorkerStatus/);
   assert.match(workflow, /upload-artifact/);
   assert.doesNotMatch(workflow, /youtube\.videos\.insert|scripts\/runner\.mjs/);
 });
