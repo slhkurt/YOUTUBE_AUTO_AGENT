@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      APP_BASE_URL: https://youtube-auto-agent-slhkurt.vercel.app
+      APP_BASE_URL: https://youtube-auto-agent.vercel.app
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
     steps:
@@ -28,20 +28,40 @@ jobs:
       - name: Sync YouTube analytics and reporting data
         run: |
           node --input-type=module <<'NODE'
-          const response = await fetch(process.env.APP_BASE_URL + "/api/youtube/analytics/sync", {
-            method: "POST",
-            headers: {
-              "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
-              "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+          let response, data = {}, lastError;
+          for (let attempt = 1; attempt <= 4; attempt++) {
+            try {
+              response = await fetch(process.env.APP_BASE_URL + "/api/youtube/analytics/sync", {
+                method: "POST",
+                headers: {
+                  "Authorization": "Bearer " + process.env.AUTOMATION_SECRET,
+                  "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+                },
+                signal: AbortSignal.timeout(45000)
+              });
+              data = await response.json().catch(() => ({}));
+              if (response.ok && data.ok === true) break;
+              if (response.status === 409 && data.code === "YOUTUBE_REAUTH_REQUIRED") {
+                console.warn("Analytics senkronizasyonu atlandı: Google bağlantısı yenilenmeli. Yönetim panelinden YouTube kanalını yeniden bağlayın.");
+                process.exit(0);
+              }
+              if (![408, 425, 429, 500, 502, 503, 504].includes(response.status) || attempt === 4) {
+                console.error("Analytics senkronizasyonu başarısız:", response.status, data.error || "");
+                process.exit(1);
+              }
+              lastError = new Error("HTTP " + response.status);
+            } catch (error) {
+              lastError = error;
+              if (attempt === 4 || !/fetch failed|network|socket|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|timeout/i.test(String(error?.message || error))) {
+                throw error;
+              }
             }
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok || data.ok !== true) {
-            if (response.status === 409 && data.code === "YOUTUBE_REAUTH_REQUIRED") {
-              console.warn("Analytics senkronizasyonu atlandı: Google bağlantısı yenilenmeli. Yönetim panelinden YouTube kanalını yeniden bağlayın.");
-              process.exit(0);
-            }
-            console.error("Analytics senkronizasyonu başarısız:", response.status, data.error || "");
+            const delay = Math.min(20000, 1500 * 2 ** (attempt - 1));
+            console.warn("Analytics geçici bağlantı hatası; yeniden deneniyor:", attempt, delay, String(lastError?.message || ""));
+            await new Promise(resolve => setTimeout(resolve, delay));
+          }
+          if (!response?.ok || data.ok !== true) {
+            console.error("Analytics senkronizasyonu başarısız:", response?.status || "network", data.error || String(lastError?.message || ""));
             process.exit(1);
           }
           console.log("Analytics senkronizasyonu tamamlandı.");
