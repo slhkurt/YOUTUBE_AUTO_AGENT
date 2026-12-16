@@ -295,6 +295,18 @@ jobs:
           kaggle kernels output "$KAGGLE_USERNAME/$KERNEL_SLUG" -p "$RUNNER_TEMP/craftoria-production-output" || true
           find "$RUNNER_TEMP/craftoria-production-output" -maxdepth 3 -type f -printf '%p %s bytes\n' | head -100
 
+      - name: Preserve Kaggle diagnostics on success or failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: craftoria-kaggle-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/craftoria-production-output/**/*.log
+            ${{ runner.temp }}/craftoria-production-output/**/*.txt
+            ${{ runner.temp }}/craftoria-production-output/**/*.json
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Validate CRAFTORIA batch and detect full package
         id: validate
         if: success()
