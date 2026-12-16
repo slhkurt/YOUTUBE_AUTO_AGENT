@@ -417,8 +417,6 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
   const id=resumeLongVideoIds[0]||await uploadVideo(youtube,master,uploadScript,"private",false,id=>checkpointUploadedVideo(job.id,id));
   try{
    if(await fs.stat(thumb).then(()=>true).catch(()=>false)){try{await youtube.thumbnails.set({videoId:id,media:{mimeType:"image/jpeg",body:(await import("node:fs")).createReadStream(thumb)}});}catch(error){console.warn("YouTube custom thumbnail unavailable:",String(error.message||error).slice(0,160));}}
-   const artifactPath=process.env.RUNNER_TEMP?path.join(process.env.RUNNER_TEMP,"craftoria-master.mp4"):path.join(os.tmpdir(),"craftoria-master.mp4");
-   await fs.copyFile(master,artifactPath);
    const done=await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:id,longVideoIds:[id],scriptJson:finalScript})});
    const result=await done.json().catch(()=>({}));if(!done.ok)throw new Error(result.error||"CRAFTORIA ana video kaydı tamamlanamadı");
    console.log("CRAFTORIA doğrulanmış AI ana video özel olarak yüklendi ve yayın takvimine alındı:",id,"paket:",packageRunId);
