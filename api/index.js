@@ -612,7 +612,7 @@ export default async function handler(req,res){
    if(job.status!=="rendering"||job.content_type!=="long")return json(res,409,{ok:false,error:"CRAFTORIA paket kimliği yalnızca üretimdeki ana video işine bağlanabilir"});
    const existingPackageId=String(job.script_json?.package_run_id||"");
    if(existingPackageId&&existingPackageId!==packageRunId)return json(res,409,{ok:false,error:"İş daha önce başka bir CRAFTORIA paketine bağlanmış; yeniden eşleştirme güvenlik nedeniyle reddedildi"});
-   const {data:saved,error:updateError}=await db.from("agent_automation_jobs").update({script_json:script,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","rendering").select("id,status,script_json").maybeSingle();
+   const {data:saved,error:updateError}=await db.from("agent_automation_jobs").update({topic:String(script.topic||script.title||"CRAFTORIA workshop project").slice(0,240),script_json:script,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","rendering").select("id,status,script_json").maybeSingle();
    if(updateError)throw updateError;if(!saved)return json(res,409,{ok:false,error:"CRAFTORIA işi paket bağlanırken başka bir işlem tarafından değiştirildi"});
    return json(res,200,{ok:true,jobId:job.id,packageRunId,attached:true});
   }
