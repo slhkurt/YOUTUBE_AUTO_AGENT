@@ -61,13 +61,13 @@ jobs:
             process.exit(1);
           }
           if (!data.enabled || !data.craftoriaPipelineReady || data.visibility !== "public") {
-            await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=false\\n"));
+            await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=false\n"));
             console.log("CRAFTORIA worker güvenli biçimde atlandı:", {
               enabled: data.enabled, pipelineReady: data.craftoriaPipelineReady, visibility: data.visibility
             });
             process.exit(0);
           }
-          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\\n"));
+          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\n"));
           console.log("CRAFTORIA hattı açık; otomatik herkese açık yayın hazır.");
           NODE
       - name: Install video tools
