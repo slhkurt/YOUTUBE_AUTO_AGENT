@@ -54,6 +54,8 @@ test("CRAFTORIA production workflow creates a private Kaggle input dataset and n
   assert.match(workflow,/const title = "CRAFTORIA Production Input " \+ process\.env\.GITHUB_RUN_ID \+ "-" \+ process\.env\.GITHUB_RUN_ATTEMPT/);
   assert.match(workflow,/const title = "CRAFTORIA Production Output " \+ process\.env\.GITHUB_RUN_ID \+ "-" \+ process\.env\.GITHUB_RUN_ATTEMPT/);
   assert.match(workflow,/kaggle datasets files/);
+  assert.match(workflow,/Verifying previous private checkpoint dataset/);
+  assert.match(workflow,/PREVIOUS_FILES.*craftoria-production-batch\\.zip/);
   assert.match(workflow,/required files are not indexed yet/);
   assert.match(workflow,/KERNEL_SLUG: craftoria-original-ai-production-/);
   assert.match(workflow,/const title = "CRAFTORIA Original AI Production "/);
