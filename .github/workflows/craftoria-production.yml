@@ -97,7 +97,7 @@ jobs:
             throw new Error("A verified CC0 workshop audio asset is required");
           }
           const root = process.env.RUNNER_TEMP + "/craftoria-production-input";
-          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, audio: data.audio }, null, 2));
+          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, package_run_id: process.env.GITHUB_RUN_ID, package_run_attempt: process.env.GITHUB_RUN_ATTEMPT, audio: data.audio }, null, 2));
           await fs.writeFile(root + "/audio-source.json", JSON.stringify(data.audio, null, 2));
           console.log("Brief ready:", data.script.title);
           console.log("Scene prompts:", data.script.ai_scene_prompts.length, "Shorts:", data.script.short_segments.length);
