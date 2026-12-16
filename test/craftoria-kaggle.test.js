@@ -13,3 +13,12 @@ test("CRAFTORIA Kaggle smoke notebook is configured for free GPU validation only
   assert.match(source, /audio': False/);
   assert.doesNotMatch(source, /youtube\.videos\.insert|uploadVideo\(/i);
 });
+
+test("Kaggle workflow only runs manually and never uploads to YouTube", () => {
+  const workflow = fs.readFileSync(new URL("../.github/workflows/kaggle-smoke.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch/);
+  assert.match(workflow, /KAGGLE_USERNAME/);
+  assert.match(workflow, /KAGGLE_KEY/);
+  assert.match(workflow, /upload-artifact/);
+  assert.doesNotMatch(workflow, /youtube\.videos\.insert|scripts\/runner\.mjs/);
+});
