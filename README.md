@@ -17,14 +17,14 @@ A zero-budget-first YouTube workflow for CRAFTORIA. Original AI scene generation
 - Day 2: four 60-second clips from that exact main-video master, planned for 12:00, 15:00, 18:00 and 21:00.
 - Repeat with rotating woodworking, metalworking, restoration/repair and upcycling projects.
 
-The renderer now requires four non-overlapping, manifest-selected 60-second highlight ranges with a hook for each Short; it no longer accepts arbitrary fixed 0/60/120/180 slices. The AI scene-generation stage still must supply and validate those highlight choices before production can be enabled. The source master and derivative clips remain linked to the same project.
+The renderer now requires four AI-selected 60-second highlight ranges (starts at least 30 seconds apart) with a hook for each Short; it no longer accepts arbitrary fixed 0/60/120/180 slices. The AI scene-generation stage still must supply and validate those highlight choices before production can be enabled. The source master and derivative clips remain linked to the same project.
 
 ## AI generation and quality gates
 The free GPU experiment is in kaggle/craftoria-ai-scene-smoke.ipynb and uses Wan 2.1 T2V 1.3B. The fast smoke test generates approximately one second at 320×576, 17 frames and 8 inference steps. It is a compatibility/performance check, not a publishable sample. First-run model downloads can still take several gigabytes and are independent of generation steps.
 
 A successful smoke test must produce a valid MP4 and JSON report. A separate quality test must then validate longer clips, hand/tool anatomy, motion continuity, flicker, resolution, frame consistency and generation time. The smoke output is silent; an authentic, rights-safe ASMR audio plan remains required.
 
-The assembly module now validates at least 40 original portrait AI scenes (each 4–6 seconds, totaling 240 seconds), verifies every scene file and duration, requires a continuous 239+ second commercially usable workshop recording with attribution, normalizes and joins scenes to 720×1280/30 fps, and checks the final video/audio streams. It rejects short looping audio and invalid/overlapping Shorts plans. This is a tested assembly contract, not proof that Kaggle has generated the required scene pack.
+The assembly module now validates exactly 48 original portrait AI scenes (each 4–6 seconds, totaling 240 seconds), verifies every scene file and duration, requires a continuous 239+ second commercially usable workshop recording with attribution, normalizes and joins scenes to 720×1280/30 fps, and checks the final video/audio streams. It rejects short looping audio and invalid/overlapping Shorts plans. This is a tested assembly contract, not proof that Kaggle has generated the required scene pack.
 
 Before production is enabled, the complete pipeline must provide:
 - Repeatable original AI scenes, not downloaded stock footage.
