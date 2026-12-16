@@ -68,6 +68,7 @@ test("CRAFTORIA API and cloud worker share explicit readiness and package handof
   assert.match(runner,/readyPackage\.files\.shorts\[i\]/);
   assert.match(workflow,/GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(workflow,/GITHUB_REPOSITORY: \$\{\{ github\.repository \}\}/);
-  assert.match(workflow,/vars\.CRAFTORIA_PIPELINE_READY/);
+  assert.match(workflow,/pipeline_ready=true/);
+  assert.match(workflow,/CRAFTORIA_PIPELINE_READY: \$\{\{ steps\.automation\.outputs\.pipeline_ready \}\}/);
   assert.match(production,/package_run_id: process\.env\.GITHUB_RUN_ID/);
 });
