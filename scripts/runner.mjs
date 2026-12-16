@@ -383,6 +383,10 @@ async function craftoriaRenderSmoke(){
  console.log("CRAFTORIA TAM RENDER TESTİ BAŞARILI — YouTube yüklemesi yapılmadı.");
 }
 async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoIds=[],resumeShortVideoIds=[]}){
+ // Defense in depth: never let a manual/local worker bypass the API readiness gate
+ // and silently fall back to downloaded stock footage. Only a future, verified
+ // AI-scene provider implementation may replace this explicit lock.
+ throw new Error("CRAFTORIA AI-native scene generation is not connected. Legacy stock-footage production is disabled; no video was rendered or uploaded.");
  if(contentType==="long"){
   const source=path.join(work,"craftoria-open-license-source");
   const footage=await findCraftoriaFootage(script.footage_queries,source,probeCraftVideo,script.recent_footage_urls||[]);
