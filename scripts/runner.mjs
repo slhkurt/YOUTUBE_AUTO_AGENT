@@ -394,7 +394,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
  };
  if(contentType==="long"){
   const media=await assemble(master);
-  const finalScript={...script,ai_scene_count:media.sceneCount,audio_attribution:media.attribution,audio_source_url:media.audioSourceUrl,audio_license:media.audioLicense,ai_scene_prompts:media.prompts};
+  const finalScript={...script,ai_scene_count:media.sceneCount,audio_attribution:media.attribution,audio_source_url:media.audioSourceUrl,audio_license:media.audioLicense,ai_scene_prompts:media.prompts,short_segments:media.shorts};
   const uploadScript={...finalScript,description:(script.description||"")+"\n\nWorkshop sound attribution:\n"+media.attribution+"\nSource: "+media.audioSourceUrl+"\nLicense: "+media.audioLicense};
   const thumb=path.join(work,"craftoria-thumbnail.jpg");
   try{await run("ffmpeg",["-y","-ss","35","-i",master,"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720","-frames:v","1",thumb]);}catch(error){console.warn("CRAFTORIA thumbnail render skipped:",String(error.message||error).slice(0,180));}
@@ -421,7 +421,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
  const sourceCheck=await probeCraftVideo(source);
  if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239||sourceCheck.duration>241||Math.abs(sourceCheck.aspectRatio-9/16)>0.02)throw new Error("AI ana video artifact dosyası eksik, sessiz veya 9:16 dikey formatta değil; Shorts durduruldu.");
  const items=script.short_videos||[];if(items.length!==4)throw new Error("CRAFTORIA Shorts paketi dört video içermiyor");
- const starts=[0,60,120,180],ids=[...resumeShortVideoIds];if(ids.length>4)throw new Error("Devam ettirilecek Shorts kimliği sayısı dört videoyu aşıyor");
+ const segments=script.short_segments||[];if(segments.length!==4)throw new Error("Shorts için AI tarafından seçilmiş dört ayrı bölüm bulunamadı");const starts=segments.map(item=>Number(item.start));if(starts.some((start,i)=>!Number.isInteger(start)||start<0||start>180||segments[i].duration!==60)||new Set(starts).size!==4)throw new Error("AI Shorts bölüm zamanları geçersiz");const ids=[...resumeShortVideoIds];if(ids.length>4)throw new Error("Devam ettirilecek Shorts kimliği sayısı dört videoyu aşıyor");
  try{
   for(let i=ids.length;i<4;i++){
    const item=items[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");await renderCraftoriaShort(source,file,starts[i]);
