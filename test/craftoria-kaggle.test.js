@@ -40,3 +40,24 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
   assert.match(source,/youtube/i);
 });
 
+test("CRAFTORIA production workflow creates a private Kaggle input dataset and never publishes",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(workflow,/workflow_dispatch/);
+  assert.match(workflow,/KAGGLE_USERNAME/);
+  assert.match(workflow,/KAGGLE_KEY/);
+  assert.match(workflow,/AUTOMATION_SECRET/);
+  assert.match(workflow,/craftoria\/production-brief/);
+  assert.match(workflow,/kaggle datasets create/);
+  assert.match(workflow,/kaggle kernels push/);
+  assert.match(workflow,/craftoria-production-batch\.zip/);
+  assert.match(workflow,/upload-artifact/);
+  assert.doesNotMatch(workflow,/youtube\.videos\.insert|scripts\/runner\.mjs/);
+});
+test("CRAFTORIA production notebook pins compatible Wan Diffusers packages and checkpoints scenes",()=>{
+  const notebook=JSON.parse(fs.readFileSync(new URL("../kaggle/craftoria-production.ipynb",import.meta.url),"utf8"));
+  const source=notebook.cells.flatMap(cell=>cell.source||[]).join("");
+  assert.match(notebook.cells[1].source.join(""),/diffusers==0\.33\.1/);
+  assert.match(source,/previous checkpoint belongs to a different scene prompt pack/);
+  assert.match(source,/Recoverable batch archive refreshed/);
+  assert.match(source,/audio_sha256/);
+});
