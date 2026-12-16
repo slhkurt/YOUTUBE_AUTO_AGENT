@@ -182,7 +182,14 @@ jobs:
 
       - name: Submit original AI production to Kaggle GPU
         working-directory: ${{ runner.temp }}/craftoria-kernel
-        run: kaggle kernels push -p .
+        run: |
+          set -euo pipefail
+          PUSH_OUTPUT="$(kaggle kernels push -p . 2>&1)" || { echo "$PUSH_OUTPUT"; exit 1; }
+          echo "$PUSH_OUTPUT"
+          if echo "$PUSH_OUTPUT" | grep -Eqi 'not valid dataset sources|title does not resolve to the specified id'; then
+            echo "::error::Kaggle rejected the input dataset or canonical kernel slug. Refusing to wait on a broken kernel."
+            exit 1
+          fi
 
       - name: Wait for Kaggle production kernel
         shell: bash
@@ -196,7 +203,7 @@ jobs:
             set -e
             echo "Kaggle production status ($attempt/350): $status"
             if [ "$code" -ne 0 ]; then
-              if echo "$status" | grep -Eqi '429|500|502|503|504|temporarily unavailable|timed out|connection reset'; then
+              if [ "$attempt" -le 12 ] && echo "$status" | grep -Eqi 'kernels\.get.*denied|permission.*denied|not found|429|500|502|503|504|temporarily unavailable|timed out|connection reset'; then
                 sleep 60
                 continue
               fi
