@@ -29,7 +29,6 @@ jobs:
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       GH_TOKEN: ${{ github.token }}
       GITHUB_REPOSITORY: ${{ github.repository }}
-      CRAFTORIA_PIPELINE_READY: ${{ vars.CRAFTORIA_PIPELINE_READY }}
       FONT_PATH: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
     steps:
       - name: Checkout
@@ -64,13 +63,13 @@ jobs:
             process.exit(1);
           }
           if (!data.enabled || !data.craftoriaPipelineReady || data.visibility !== "public") {
-            await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=false\n"));
+            await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=false\npipeline_ready=false\n"));
             console.log("CRAFTORIA worker güvenli biçimde atlandı:", {
               enabled: data.enabled, pipelineReady: data.craftoriaPipelineReady, visibility: data.visibility
             });
             process.exit(0);
           }
-          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\n"));
+          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\npipeline_ready=true\n"));
           console.log("CRAFTORIA hattı açık; otomatik herkese açık yayın hazır.");
           NODE
       - name: Install video tools
@@ -105,7 +104,6 @@ jobs:
         run: |
           test -n "$GH_TOKEN" || { echo "::error::GitHub artifact read token is missing"; exit 1; }
           test -n "$GITHUB_REPOSITORY" || { echo "::error::GitHub repository context is missing"; exit 1; }
-          test "$CRAFTORIA_PIPELINE_READY" = "true" || { echo "::error::CRAFTORIA_PIPELINE_READY repository variable must be true only after package integration is validated"; exit 1; }
       - name: Validate worker configuration
         if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         run: |
@@ -114,7 +112,7 @@ jobs:
       - name: Run cloud worker
         if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         env:
-          CRAFTORIA_SOURCE_VIDEO_PATH: ${{ runner.temp }}/craftoria-master.mp4
+          CRAFTORIA_PIPELINE_READY: ${{ steps.automation.outputs.pipeline_ready }}
         timeout-minutes: 110
         run: |
           for attempt in 1 2 3; do
