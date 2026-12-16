@@ -223,6 +223,45 @@ jobs:
           print("CRAFTORIA production package verified: 48 unique scenes, audio, manifest, checksums.")
           PY
 
+      - name: Install renderer dependencies
+        if: success()
+        run: npm ci
+
+      - name: Render and validate the 4-minute master plus four AI-selected Shorts
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$(find "$RUNNER_TEMP/craftoria-production-output" -type f -name craftoria-production-batch.zip -size +100k -print -quit)"
+          test -n "$ZIP" || { echo "::error::Production ZIP not found for rendering"; exit 1; }
+          INPUT="$RUNNER_TEMP/craftoria-render-input"
+          OUTPUT="$RUNNER_TEMP/craftoria-ready-media"
+          mkdir -p "$INPUT" "$OUTPUT"
+          unzip -q "$ZIP" -d "$INPUT"
+          MANIFEST="$(find "$INPUT" -type f -name manifest.json -print -quit)"
+          test -n "$MANIFEST" || { echo "::error::AI manifest missing after extraction"; exit 1; }
+          node scripts/assemble-craftoria-package.mjs --manifest "$MANIFEST" --output "$OUTPUT" --work "$RUNNER_TEMP/craftoria-render-work"
+          test -s "$OUTPUT/craftoria-master.mp4"
+          for n in 1 2 3 4; do test -s "$OUTPUT/craftoria-short-$n.mp4"; done
+          test -s "$OUTPUT/craftoria-production.json"
+
+      - name: Upload rendered CRAFTORIA media package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: craftoria-ready-media-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/craftoria-ready-media/craftoria-master.mp4
+            ${{ runner.temp }}/craftoria-ready-media/craftoria-short-1.mp4
+            ${{ runner.temp }}/craftoria-ready-media/craftoria-short-2.mp4
+            ${{ runner.temp }}/craftoria-ready-media/craftoria-short-3.mp4
+            ${{ runner.temp }}/craftoria-ready-media/craftoria-short-4.mp4
+            ${{ runner.temp }}/craftoria-ready-media/craftoria-production.json
+            ${{ runner.temp }}/craftoria-ready-media/manifest.json
+            ${{ runner.temp }}/craftoria-ready-media/craftoria_job.json
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Persist private Kaggle production batch for future resume
         if: always()
         env:
