@@ -180,7 +180,7 @@ Project topic: ${topic}. Content pillar: ${settings.active_pillar||settings.cont
 Research signals are only topic hints, never copy titles or scripts: ${JSON.stringify(trends).slice(0,2500)}.
 Choose one feasible, visually satisfying project/process that can be represented by ONE continuous, consistent workshop recording. Do not combine unrelated crafts, different workbenches, different projects, or random stock scenes. Do not claim that CRAFTORIA personally made the project; describe it as a workshop process shown in the footage.
 Return this JSON schema:
-{"format":"craftoria-v1","topic":string,"title":string,"description":string,"tags":string[],"thumbnail_text":string,"project_summary":string,"footage_queries":string[],"visual_consistency":string,"short_videos":[{"title":string,"description":string,"tags":string[]} x4]}.
+{"format":"craftoria-v1","topic":string,"title":string,"description":string,"tags":string[],"thumbnail_text":string,"project_summary":string,"footage_queries":string[],"visual_consistency":string,"short_videos":[{"title":string,"description":string,"tags":string[]} x4],"short_segments":[{"start_seconds":integer,"hook":string} x4]}.
 Requirements:
 - Title: English-first and formatted exactly as "Specific English project title | Türkçe karşılığı", total under 95 characters, at least 35 characters. Put the primary English search phrase naturally at the beginning; keep the Turkish equivalent concise and accurate. No emojis or clickbait.
 - Description: at least 450 characters and at least 6 complete explanatory sentences (at least 3 fluent English and 3 natural Turkish). Put the "English:" section first and "Türkçe:" second. The opening two lines must be compelling, specific and written in English for the international audience. Describe exactly what viewers see and hear in both languages. Include a transparent note in both languages that footage is sourced from an open-license archive and credited below. End with exactly 6 relevant hashtags on the final line: 3 English topic-specific hashtags followed by 3 Turkish topic-specific hashtags. Do not say "we made this" or imply footage was recorded by CRAFTORIA. Do not add any other hashtags.
@@ -190,6 +190,7 @@ Requirements:
 - project_summary: explain the visible sequence and materials, not invented facts.
 - visual_consistency: state the exact same project, materials, tools and workbench must persist throughout.
 - short_videos: exactly 4 distinct clip titles/descriptions/tags, each describing a different moment from this SAME project. No narration, no subtitles, no background music.
+- short_segments: exactly 4 AI-selected 60-second highlight windows from the 240-second sequence. Each start_seconds must be an integer from 0 to 180. Choose moments with the strongest visible action or transformation, aligned with the four short_videos. Starts must be at least 30 seconds apart; limited overlap is allowed so the four clips can focus on highlights rather than mechanically partitioning the full video. Each hook must be a concise, specific English description of the visible moment.
 No unsupported claims, no copyrighted text, no celebrity names. Return JSON only. Before returning, verify the title has exactly one | separator, the description contains both required section labels and exactly six hashtags, and all metadata is valid.`;
  const configuredModel=String(process.env.GEMINI_MODEL||"").trim();
  const preferredModel=/^gemini-3\./i.test(configuredModel)?configuredModel:"gemini-3.5-flash-lite";
@@ -214,6 +215,11 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
    parsed.title=fitYoutubeTitle(parsed.title,95);
    if(!Array.isArray(parsed.footage_queries)||parsed.footage_queries.length<3)throw new Error("CRAFTORIA footage query set is incomplete");
    if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4)throw new Error("CRAFTORIA must return exactly four Shorts metadata sets");
+   if(!Array.isArray(parsed.short_segments)||parsed.short_segments.length!==4)throw new Error("CRAFTORIA must return exactly four AI-selected Shorts highlight windows");
+   const highlightStarts=parsed.short_segments.map(x=>Number(x?.start_seconds));
+   if(highlightStarts.some((x,i)=>!Number.isInteger(x)||x<0||x>180||String(parsed.short_segments[i]?.hook||"").trim().length<12))throw new Error("CRAFTORIA Shorts highlight windows are invalid");
+   const orderedHighlights=[...highlightStarts].sort((a,b)=>a-b);
+   if(orderedHighlights.some((x,i)=>i>0&&x-orderedHighlights[i-1]<30))throw new Error("CRAFTORIA Shorts highlight starts must be at least 30 seconds apart");
    if(!parsed.project_summary||!parsed.visual_consistency)throw new Error("CRAFTORIA project consistency notes are missing");
    for(const item of parsed.short_videos){
     if(!item.title||!item.description||!Array.isArray(item.tags))throw new Error("A Shorts metadata set is incomplete");
