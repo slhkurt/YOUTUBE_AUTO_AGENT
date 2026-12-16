@@ -382,7 +382,16 @@ async function craftoriaRenderSmoke(){
  }
  console.log("CRAFTORIA TAM RENDER TESTİ BAŞARILI — YouTube yüklemesi yapılmadı.");
 }
+function normalizeCraftoriaShortSegments(items){
+ if(!Array.isArray(items)||items.length!==4)throw new Error("CRAFTORIA dört Shorts highlight planı gerektirir");
+ const normalized=items.map(item=>({start:Number(item?.start??item?.start_seconds),duration:Number(item?.duration??60),hook:String(item?.hook||"").trim()}));
+ if(normalized.some(item=>!Number.isInteger(item.start)||item.start<0||item.start>180||item.duration!==60||item.hook.length<12))throw new Error("CRAFTORIA Shorts highlight zamanları veya açıklamaları geçersiz");
+ const ordered=[...normalized].sort((a,b)=>a.start-b.start);
+ if(ordered.some((item,i)=>i>0&&item.start-ordered[i-1].start<30))throw new Error("CRAFTORIA Shorts highlight başlangıçları en az 30 saniye farklı olmalı");
+ return normalized;
+}
 async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoIds=[],resumeShortVideoIds=[]}){
+ script.short_segments=normalizeCraftoriaShortSegments(script.short_segments);
  if(process.env.CRAFTORIA_PIPELINE_READY!=="true")throw new Error("CRAFTORIA AI pipeline readiness environment gate is closed; no upload allowed.");
  const manifestPath=process.env.CRAFTORIA_AI_MANIFEST_PATH||"";
  const master=path.join(work,"craftoria-master.mp4");
