@@ -27,6 +27,9 @@ jobs:
     env:
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      CRAFTORIA_PIPELINE_READY: ${{ vars.CRAFTORIA_PIPELINE_READY }}
       FONT_PATH: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
     steps:
       - name: Checkout
@@ -97,8 +100,12 @@ jobs:
         run: |
           npm run check
           npm test
-      - name: Verify AI video pipeline is deliberately gated
-        run: echo "AI-generated CRAFTORIA scene provider is not connected; uploads remain disabled."
+      - name: Verify AI video pipeline package handoff is configured
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
+        run: |
+          test -n "$GH_TOKEN" || { echo "::error::GitHub artifact read token is missing"; exit 1; }
+          test -n "$GITHUB_REPOSITORY" || { echo "::error::GitHub repository context is missing"; exit 1; }
+          test "$CRAFTORIA_PIPELINE_READY" = "true" || { echo "::error::CRAFTORIA_PIPELINE_READY repository variable must be true only after package integration is validated"; exit 1; }
       - name: Validate worker configuration
         if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         run: |
