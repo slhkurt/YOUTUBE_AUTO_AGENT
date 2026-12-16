@@ -53,3 +53,13 @@ test("CRAFTORIA assembler refuses landscape AI scenes before rendering",async()=
   try{await assert.rejects(()=>assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async()=>{},probe:async()=>({hasVideo:true,hasAudio:false,duration:5,width:1280,height:720,aspectRatio:16/9})}),/9:16 görüntü doğrulaması/);}
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
+test("CRAFTORIA manifest rejects overlapping Shorts selections",async()=>{
+  const f=await fixture();f.manifest.shorts[1].start_seconds=30;await fs.writeFile(f.manifestPath,JSON.stringify(f.manifest));
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/birbiriyle çakışamaz/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
+test("CRAFTORIA assembly rejects short or missing workshop audio rather than looping it",async()=>{
+  const f=await fixture();
+  try{await assert.rejects(()=>assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async()=>{},probe:async(file)=>({hasVideo:!file.endsWith("workshop.wav"),hasAudio:!file.includes("scene-"),duration:file.endsWith("workshop.wav")?30:file.includes("scene-")?5:240,width:720,height:1280,aspectRatio:9/16})}),/en az 239 saniye/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
