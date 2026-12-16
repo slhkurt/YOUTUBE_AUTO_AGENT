@@ -61,3 +61,18 @@ test("CRAFTORIA production notebook pins compatible Wan Diffusers packages and c
   assert.match(source,/Recoverable batch archive refreshed/);
   assert.match(source,/audio_sha256/);
 });
+test("CRAFTORIA production brief endpoint is automation-secret protected and uses a verified CC0 woodwork recording",()=>{
+  const api=fs.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
+  assert.match(api,/craftoria\/production-brief/);
+  assert.match(api,/if\(!requireAutomation\(req,res\)\)return/);
+  assert.match(api,/walthamstow_walker\/sounds\/564163/);
+  assert.match(api,/license:"CC0"/);
+  assert.match(api,/ai_scene_prompts/);
+});
+test("CRAFTORIA runner normalizes Gemini start_seconds before the Shorts renderer reads start",()=>{
+  const runner=fs.readFileSync(new URL("../scripts/runner.mjs",import.meta.url),"utf8");
+  assert.match(runner,/start:Number\(item\?\.start\?\.start_seconds\)/);
+  assert.match(runner,/script\.short_segments=normalizeCraftoriaShortSegments\(script\.short_segments\)/);
+  assert.match(runner,/duration!==60/);
+  assert.match(runner,/en az 30 saniye farklı/);
+});
