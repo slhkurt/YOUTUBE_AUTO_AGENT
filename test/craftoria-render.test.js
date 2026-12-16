@@ -56,3 +56,18 @@ test("CRAFTORIA production workflow renders and retains a validated master plus 
   assert.match(workflow,/craftoria-production\.json/);
   assert.match(workflow,/if: success\(\)/);
 });
+
+test("CRAFTORIA API and cloud worker share explicit readiness and package handoff gates",()=>{
+  const api=fsSync.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
+  const runner=fsSync.readFileSync(new URL("../scripts/runner.mjs",import.meta.url),"utf8");
+  const workflow=fsSync.readFileSync(new URL("../.github/workflows/cloud-runner.yml",import.meta.url),"utf8");
+  const production=fsSync.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(api,/CRAFTORIA_PIPELINE_READY=process\.env\.CRAFTORIA_PIPELINE_READY==="true"/);
+  assert.match(runner,/downloadCraftoriaReadyPackage/);
+  assert.match(runner,/script\.package_run_id/);
+  assert.match(runner,/readyPackage\.files\.shorts\[i\]/);
+  assert.match(workflow,/GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(workflow,/GITHUB_REPOSITORY: \$\{\{ github\.repository \}\}/);
+  assert.match(workflow,/vars\.CRAFTORIA_PIPELINE_READY/);
+  assert.match(production,/package_run_id: process\.env\.GITHUB_RUN_ID/);
+});
