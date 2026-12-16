@@ -10,6 +10,9 @@ test("CRAFTORIA Kaggle smoke notebook is configured for free GPU validation only
   const source = notebook.cells.filter(cell => cell.cell_type === "code").flatMap(cell => cell.source).join("");
   assert.match(source, /Wan-AI\/Wan2\.1-T2V-1\.3B-Diffusers/);
   assert.match(source, /craftoria_scene_test\.mp4/);
+  assert.match(source, /num_frames=17/);
+  assert.match(source, /num_inference_steps=8/);
+  assert.match(source, /height=576, width=320/);
   assert.match(source, /audio': False/);
   assert.doesNotMatch(source, /youtube\.videos\.insert|uploadVideo\(/i);
 });
