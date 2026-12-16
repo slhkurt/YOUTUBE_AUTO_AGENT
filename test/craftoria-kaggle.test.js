@@ -109,17 +109,17 @@ test("CRAFTORIA Kaggle status polling fails fast on permission errors and retrie
   assert.match(workflow,/permission failures are not transient/);
 });
 
-test("CRAFTORIA partial Kaggle batches are valid recovery checkpoints and never render",()=>{
+test("CRAFTORIA partial Kaggle batches are validated, checkpointed and never rendered",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  const validator=fs.readFileSync(new URL("../lib/craftoria-batch-validation.js",import.meta.url),"utf8");
   assert.match(workflow,/id: validate/);
-  assert.match(workflow,/completed \+ len\(missing\) != 48/);
-  assert.match(workflow,/expected_missing/);
-  assert.match(workflow,/full=/);
-  assert.match(workflow,/completed_scenes=/);
+  assert.match(workflow,/validateCraftoriaBatch/);
   assert.match(workflow,/steps\.validate\.outputs\.full == 'true'/);
-  assert.match(workflow,/partial batch verified/);
-  assert.match(workflow,/successful recovery checkpoint/);
   assert.match(workflow,/Persist private Kaggle production batch for future resume/);
   assert.match(workflow,/previous_batch_dataset/);
-  assert.match(workflow,/No video will be rendered or published/);
+  assert.match(validator,/completed \+ missing\.length !== 48/);
+  assert.match(validator,/const isFull = completed === 48/);
+  assert.match(validator,/expectedMissing/);
+  assert.match(validator,/CRAFTORIA scene checksum mismatch/);
+  assert.match(validator,/audio\.license !== "CC0"/);
 });
