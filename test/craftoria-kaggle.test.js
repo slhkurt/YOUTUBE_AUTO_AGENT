@@ -86,3 +86,13 @@ test("CRAFTORIA runner normalizes Gemini start_seconds before the Shorts rendere
   assert.match(runner,/duration!==60/);
   assert.match(runner,/en az 30 saniye farklı/);
 });
+
+test("CRAFTORIA package is attached to the rendering job before any YouTube upload",()=>{
+  const api=fs.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
+  const runner=fs.readFileSync(new URL("../scripts/runner.mjs",import.meta.url),"utf8");
+  assert.match(api,/automation\/attach-craftoria-package/);
+  assert.match(api,/job\.status!=="rendering"\|\|job\.content_type!=="long"/);
+  assert.match(api,/existingPackageId&&existingPackageId!==packageRunId/);
+  assert.match(runner,/api\/automation\/attach-craftoria-package/);
+  assert.match(runner,/attachedData\.attached!==true/);
+});
