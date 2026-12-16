@@ -6,7 +6,6 @@ import { google } from "googleapis";
 import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
 import { captionChunks, cleanCaptionText } from "../lib/captions.js";
 import { splitScenesIntoParts } from "../lib/long-video-parts.js";
-import { findCraftoriaFootage } from "../lib/craftoria-media.js";
 import { assembleCraftoriaMaster } from "../lib/craftoria-ai-pipeline.js";
 import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata, fitYoutubeTitle, repairCraftoriaShortMetadata } from "../lib/youtube-metadata.js";
 
@@ -418,7 +417,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
   script.audio_attribution=script.audio_attribution||media.attribution;
   script.audio_source_url=script.audio_source_url||media.audioSourceUrl;
   script.audio_license=script.audio_license||media.audioLicense;
-  script.short_segments=script.short_segments||media.shorts;
+  script.short_segments=media.shorts;
  }
  const sourceCheck=await probeCraftVideo(source);
  if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239||sourceCheck.duration>241||Math.abs(sourceCheck.aspectRatio-9/16)>0.02)throw new Error("AI ana video artifact dosyası eksik, sessiz veya 9:16 dikey formatta değil; Shorts durduruldu.");
