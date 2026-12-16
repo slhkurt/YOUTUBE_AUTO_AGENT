@@ -461,7 +461,7 @@ async function renderSmoke(){
 }
 async function main(){
  if(process.argv.includes("--render-smoke")){await renderSmoke();return;}
- if(process.argv.includes("--craftoria-source-smoke")){await craftoriaSourceSmoke();return;}
+ if(process.argv.includes("--craftoria-source-smoke"))throw new Error("Legacy source-footage smoke test is disabled: CRAFTORIA now requires an original AI-generated scene provider.");
  if(process.argv.includes("--craftoria-render-smoke")){await craftoriaRenderSmoke();return;}
  if(!base||!secret)throw new Error("APP_BASE_URL ve AUTOMATION_SECRET ayarlanmalı");
  let r,responseText="",data={};
