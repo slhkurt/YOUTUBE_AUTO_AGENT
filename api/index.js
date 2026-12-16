@@ -612,6 +612,10 @@ export default async function handler(req,res){
    if(job.status!=="rendering"||job.content_type!=="long")return json(res,409,{ok:false,error:"CRAFTORIA paket kimliği yalnızca üretimdeki ana video işine bağlanabilir"});
    const existingPackageId=String(job.script_json?.package_run_id||"");
    if(existingPackageId&&existingPackageId!==packageRunId)return json(res,409,{ok:false,error:"İş daha önce başka bir CRAFTORIA paketine bağlanmış; yeniden eşleştirme güvenlik nedeniyle reddedildi"});
+   const {data:priorUses,error:priorError}=await db.from("agent_automation_jobs").select("id,status,long_video_id,long_video_ids").filter("script_json->>package_run_id","eq",packageRunId).neq("id",job.id).limit(20);
+   if(priorError)throw priorError;
+   const consumed=Array.isArray(priorUses)?priorUses.find(item=>["rendering","scheduled","published"].includes(item.status)||Boolean(item.long_video_id)||(Array.isArray(item.long_video_ids)&&item.long_video_ids.length>0)):null;
+   if(consumed)return json(res,409,{ok:false,error:"Bu CRAFTORIA üretim paketi başka bir ana video işinde kullanılmış. Yinelenen içerik yüklenmesini önlemek için yeni bir Kaggle paketi üret."});
    const {data:saved,error:updateError}=await db.from("agent_automation_jobs").update({topic:String(script.topic||script.title||"CRAFTORIA workshop project").slice(0,240),script_json:script,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","rendering").select("id,status,script_json").maybeSingle();
    if(updateError)throw updateError;if(!saved)return json(res,409,{ok:false,error:"CRAFTORIA işi paket bağlanırken başka bir işlem tarafından değiştirildi"});
    return json(res,200,{ok:true,jobId:job.id,packageRunId,attached:true});
