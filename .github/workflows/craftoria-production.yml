@@ -36,7 +36,7 @@ jobs:
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
-      KERNEL_SLUG: craftoria-production-${{ github.run_id }}-${{ github.run_attempt }}
+      KERNEL_SLUG: craftoria-original-ai-production-${{ github.run_id }}-${{ github.run_attempt }}
       DATASET_SLUG: craftoria-production-input-${{ github.run_id }}-${{ github.run_attempt }}
       PREVIOUS_BATCH_DATASET: ${{ inputs.previous_batch_dataset }}
       TOPIC: ${{ inputs.topic }}
@@ -128,6 +128,31 @@ jobs:
           fs.writeFileSync("dataset-metadata.json", JSON.stringify(meta, null, 2));
           NODE
           kaggle datasets create -p . --dir-mode zip
+          DATASET_REF="$KAGGLE_USERNAME/$DATASET_SLUG"
+          echo "Waiting for Kaggle to finish indexing private input dataset: $DATASET_REF"
+          READY=false
+          for attempt in $(seq 1 60); do
+            set +e
+            FILES="$(kaggle datasets files "$DATASET_REF" 2>&1)"
+            CODE=$?
+            set -e
+            if [ "$CODE" -eq 0 ]; then
+              echo "$FILES"
+              if echo "$FILES" | grep -q 'craftoria_job.json' && echo "$FILES" | grep -q 'workshop-audio.wav'; then
+                READY=true
+                break
+              fi
+              echo "Dataset is visible but required files are not indexed yet ($attempt/60)."
+            else
+              echo "Dataset is not queryable yet ($attempt/60): $FILES"
+            fi
+            sleep 10
+          done
+          if [ "$READY" != true ]; then
+            echo "::error::Kaggle input dataset did not become ready with both required files within 10 minutes."
+            exit 1
+          fi
+          echo "Kaggle input dataset is ready and both required files are indexed."
 
       - name: Prepare private Kaggle GPU kernel
         run: |
@@ -139,7 +164,7 @@ jobs:
           if (process.env.PREVIOUS_BATCH_DATASET) sources.push(process.env.PREVIOUS_BATCH_DATASET);
           const metadata = {
             id: process.env.KAGGLE_USERNAME + "/" + process.env.KERNEL_SLUG,
-            title: "CRAFTORIA Original AI Production " + process.env.GITHUB_RUN_ID,
+            title: "CRAFTORIA Original AI Production " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT,
             code_file: "craftoria-production.ipynb",
             language: "python",
             kernel_type: "notebook",
