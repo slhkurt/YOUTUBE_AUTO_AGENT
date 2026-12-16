@@ -175,7 +175,7 @@ When narration language is Turkish, proofread every spoken narration scene for s
 
 async function generateCraftoriaBrief(topic,language,settings,trends,analytics){
  const prompt=`Return ONLY valid JSON. Create a complete editorial package for CRAFTORIA, a silent no-face workshop craft channel.
-Brand promise: NO FACE. NO WORDS. JUST CRAFT. No presenter, no narration, no subtitles, no captions, no background music. The finished video must use only coherent real workshop footage with its original natural tool/material sounds.
+Brand promise: NO FACE. NO WORDS. JUST CRAFT. No presenter, no narration, no subtitles, no captions, no background music. The finished video must use 48 coherent original AI-generated workshop scenes plus one separately sourced, commercially usable natural workshop recording. Never use downloaded stock video or claim the AI visuals were filmed by CRAFTORIA.
 Project topic: ${topic}. Content pillar: ${settings.active_pillar||settings.content_pillars?.[0]||"workshop craft"}. Channel SEO keywords: ${JSON.stringify(settings.seo_keywords||[]).slice(0,1000)}. Use only the most relevant phrases naturally in metadata; never keyword-stuff. Target audience: international DIY, woodworking, metalworking, restoration and satisfying craft viewers.
 Research signals are only topic hints, never copy titles or scripts: ${JSON.stringify(trends).slice(0,2500)}.
 Choose one feasible, visually satisfying project/process that can be represented by ONE continuous, consistent workshop recording. Do not combine unrelated crafts, different workbenches, different projects, or random stock scenes. Do not claim that CRAFTORIA personally made the project; describe it as a workshop process shown in the footage.
@@ -202,7 +202,7 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
   if(remainingMs<1500)break;
   try{
    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
-   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:3500}}),signal:AbortSignal.timeout(Math.min(14000,remainingMs))});
+   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:8192}}),signal:AbortSignal.timeout(Math.min(14000,remainingMs))});
    const payload=await response.json().catch(()=>({}));
    if(!response.ok){
     lastError=String(payload.error?.message||"Gemini HTTP "+response.status);
@@ -215,6 +215,7 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
    parsed.title=fitYoutubeTitle(parsed.title,95);
    if(!Array.isArray(parsed.ai_scene_prompts)||parsed.ai_scene_prompts.length!==48)throw new Error("CRAFTORIA must return exactly 48 original AI scene prompts");
    if(parsed.ai_scene_prompts.some(x=>typeof x!=="string"||x.trim().length<40||!/no face/i.test(x)||!/no text/i.test(x)))throw new Error("CRAFTORIA AI scene prompts must each be detailed and explicitly prohibit faces and text");
+   if(new Set(parsed.ai_scene_prompts.map(x=>x.trim().toLowerCase())).size!==48)throw new Error("CRAFTORIA AI scene prompts must be 48 distinct scenes, not repeated shots");
    if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4)throw new Error("CRAFTORIA must return exactly four Shorts metadata sets");
    if(!Array.isArray(parsed.short_segments)||parsed.short_segments.length!==4)throw new Error("CRAFTORIA must return exactly four AI-selected Shorts highlight windows");
    const highlightStarts=parsed.short_segments.map(x=>Number(x?.start_seconds));
