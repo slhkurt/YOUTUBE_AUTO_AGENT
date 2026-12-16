@@ -98,3 +98,10 @@ test("CRAFTORIA package is attached to the rendering job before any YouTube uplo
   assert.match(runner,/api\/automation\/attach-craftoria-package/);
   assert.match(runner,/attachedData\.attached!==true/);
 });
+
+test("CRAFTORIA Kaggle status polling fails fast on permission errors and retries only transient failures",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(workflow,/permission\.\*denied\|forbidden\|access denied\|not authorized/);
+  assert.match(workflow,/not found\|404\|429\|500\|502\|503\|504\|temporarily unavailable\|timed out\|connection reset/);
+  assert.match(workflow,/permission failures are not transient/);
+});
