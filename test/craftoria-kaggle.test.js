@@ -54,6 +54,9 @@ test("CRAFTORIA production workflow creates a private Kaggle input dataset and n
   assert.match(workflow,/required files are not indexed yet/);
   assert.match(workflow,/KERNEL_SLUG: craftoria-original-ai-production-/);
   assert.match(workflow,/title: "CRAFTORIA Original AI Production "/);
+  assert.match(workflow,/PUSH_OUTPUT="\$\(kaggle kernels push -p \. 2>&1\)"/);
+  assert.match(workflow,/not valid dataset sources\|title does not resolve to the specified id/);
+  assert.match(workflow,/attempt.*-le 12/);
   assert.match(workflow,/kaggle kernels push/);
   assert.match(workflow,/craftoria-production-batch\.zip/);
   assert.match(workflow,/upload-artifact/);
