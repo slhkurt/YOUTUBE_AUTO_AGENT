@@ -603,6 +603,19 @@ export default async function handler(req,res){
    }
   }
   if(path==="automation/reject"&&req.method==="POST"){if(!requireSession(req,res))return;const b=await getBody(req);if(!b.jobId)return json(res,400,{ok:false,error:"jobId gerekli"});const reason=String(b.reason||"Kullanıcı tarafından reddedildi").slice(0,500);const {data,error}=await supabase().from("agent_automation_jobs").update({status:"rejected",rejection_reason:reason,updated_at:new Date().toISOString()}).eq("id",b.jobId).eq("status","awaiting_approval").select("id,status,rejection_reason").maybeSingle();if(error)throw error;if(!data)return json(res,409,{ok:false,error:"Bu kayıt artık onay beklemiyor"});return json(res,200,{ok:true,job:data});}
+  if(path==="automation/attach-craftoria-package"&&req.method==="POST"){
+   if(!requireAutomation(req,res))return;
+   const b=await getBody(req),packageRunId=String(b.packageRunId||""),script=b.scriptJson;
+   if(!b.jobId||!/^\\d+$/.test(packageRunId)||!script||script.format!=="craftoria-v1"||script.package_run_id!==packageRunId||!Array.isArray(script.ai_scene_prompts)||script.ai_scene_prompts.length!==48||!Array.isArray(script.short_segments)||script.short_segments.length!==4||!Array.isArray(script.short_videos)||script.short_videos.length!==4)return json(res,400,{ok:false,error:"Doğrulanmış CRAFTORIA paket kimliği ve tam metadata paketi gerekli"});
+   const db=supabase(),{data:job,error:jobError}=await db.from("agent_automation_jobs").select("id,status,content_type,script_json,long_video_id,long_video_ids").eq("id",b.jobId).single();
+   if(jobError)throw jobError;
+   if(job.status!=="rendering"||job.content_type!=="long")return json(res,409,{ok:false,error:"CRAFTORIA paket kimliği yalnızca üretimdeki ana video işine bağlanabilir"});
+   const existingPackageId=String(job.script_json?.package_run_id||"");
+   if(existingPackageId&&existingPackageId!==packageRunId)return json(res,409,{ok:false,error:"İş daha önce başka bir CRAFTORIA paketine bağlanmış; yeniden eşleştirme güvenlik nedeniyle reddedildi"});
+   const {data:saved,error:updateError}=await db.from("agent_automation_jobs").update({script_json:script,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","rendering").select("id,status,script_json").maybeSingle();
+   if(updateError)throw updateError;if(!saved)return json(res,409,{ok:false,error:"CRAFTORIA işi paket bağlanırken başka bir işlem tarafından değiştirildi"});
+   return json(res,200,{ok:true,jobId:job.id,packageRunId,attached:true});
+  }
   if(path==="automation/checkpoint"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    const b=await getBody(req);if(!b.jobId||!b.videoId)return json(res,400,{ok:false,error:"jobId ve videoId gerekli"});
