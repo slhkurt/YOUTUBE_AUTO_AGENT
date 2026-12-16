@@ -61,16 +61,17 @@ jobs:
             process.exit(1);
           }
           if (!data.enabled || !data.craftoriaPipelineReady || data.visibility !== "public") {
-            console.error("CRAFTORIA üretim kilidi: enabled, kalite hattı ve public görünürlük aynı anda doğrulanmalı.", {
+            await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=false\\n"));
+            console.log("CRAFTORIA worker güvenli biçimde atlandı:", {
               enabled: data.enabled, pipelineReady: data.craftoriaPipelineReady, visibility: data.visibility
             });
-            process.exit(1);
+            process.exit(0);
           }
-          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\n"));
+          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\\n"));
           console.log("CRAFTORIA hattı açık; otomatik herkese açık yayın hazır.");
           NODE
       - name: Install video tools
-        if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         run: |
           for attempt in 1 2 3; do
             sudo apt-get update && break
@@ -81,7 +82,7 @@ jobs:
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
       - name: Install application dependencies
-        if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         run: |
           for attempt in 1 2 3; do
             npm install --omit=dev && exit 0
@@ -92,19 +93,19 @@ jobs:
           done
           exit 1
       - name: Verify code and caption regression tests
-        if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         run: |
           npm run check
           npm test
       - name: Verify AI video pipeline is deliberately gated
         run: echo "AI-generated CRAFTORIA scene provider is not connected; uploads remain disabled."
       - name: Validate worker configuration
-        if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         run: |
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
       - name: Locate previous successful CRAFTORIA master artifact
-        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true')
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         id: previous_master
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,7 +131,7 @@ jobs:
           console.log("Önceki ana video artifact bulunamadı; bugünkü Shorts işi güvenli biçimde durdurulacak.");
           NODE
       - name: Restore previous CRAFTORIA master for next-day Shorts
-        if: steps.previous_master.outputs.run_id != ''
+        if: steps.automation.outputs.enabled == 'true' && steps.previous_master.outputs.run_id != ''
         uses: actions/download-artifact@v4
         with:
           name: craftoria-master-latest
@@ -140,7 +141,7 @@ jobs:
           run-id: ${{ steps.previous_master.outputs.run_id }}
         continue-on-error: true
       - name: Run cloud worker
-        if: (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true') || (inputs.run_worker && steps.automation.outputs.enabled == 'true')
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         env:
           CRAFTORIA_SOURCE_VIDEO_PATH: ${{ runner.temp }}/craftoria-master.mp4
         timeout-minutes: 110
