@@ -20,3 +20,12 @@ Validate whether a free Kaggle GPU session can generate original CRAFTORIA works
 - This path uses Kaggle's account-based free GPU quota and the open-weight Wan 2.1 T2V 1.3B model. Kaggle quotas and GPU availability are not guaranteed or unlimited.
 - No paid API is called and no YouTube upload is attempted.
 - Do not enable the production worker merely because this notebook ran. Production integration requires repeatable scene generation, audio strategy, resumable artifact transfer, 9:16/4-minute render validation, smart Shorts selection, and renewed YouTube OAuth.
+
+## GitHub Actions connection
+
+The repository includes a manual workflow: **Actions → CRAFTORIA free Kaggle AI scene smoke test → Run workflow**. Add two repository Actions secrets first:
+
+- `KAGGLE_USERNAME`: your Kaggle username.
+- `KAGGLE_KEY`: the API key generated in Kaggle Account Settings → API.
+
+The workflow submits the notebook as a private Kaggle kernel, waits up to 90 minutes, downloads the MP4/JSON result and stores a 7-day GitHub Actions artifact. It does not publish to YouTube and does not turn on the daily worker. The notebook uses Kaggle's available free GPU quota; availability is account- and quota-dependent.
