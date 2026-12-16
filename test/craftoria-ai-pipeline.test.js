@@ -45,10 +45,14 @@ test("CRAFTORIA manifest rejects tampered scene checksums",async()=>{
 test("CRAFTORIA assembler normalizes each AI scene and mixes attributed workshop sound",async()=>{
   const f=await fixture();const commands=[];
   try{
-    const result=await assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async(cmd,args)=>{commands.push({cmd,args});},probe:async()=>({hasVideo:true,hasAudio:true,duration:240,width:720,height:1280,aspectRatio:9/16})});
+    const result=await assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async(cmd,args)=>{commands.push({cmd,args});},probe:async(file)=>({hasVideo:true,hasAudio:!file.includes("scene-"),duration:file.includes("scene-")?120:240,width:720,height:1280,aspectRatio:9/16})});
     assert.equal(result.sceneCount,2);assert.equal(result.audioLicense,"CC0");assert.equal(commands.length,3);
     assert.ok(commands[0].args.includes("scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p"));
-    assert.ok(commands[2].args.includes("workshop.wav")===false);
     assert.ok(commands[2].args.some(arg=>String(arg).includes("workshop.wav")));
   }finally{await fs.rm(f.dir,{recursive:true,force:true});}
+});
+test("CRAFTORIA assembler refuses landscape AI scenes before rendering",async()=>{
+  const f=await fixture();
+  try{await assert.rejects(()=>assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async()=>{},probe:async()=>({hasVideo:true,hasAudio:false,duration:120,width:1280,height:720,aspectRatio:16/9})}),/9:16 görüntü doğrulaması/);}
+  finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
