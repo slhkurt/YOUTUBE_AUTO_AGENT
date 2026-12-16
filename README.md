@@ -1,6 +1,6 @@
 # CRAFTORIA Automation
 
-A zero-budget, approval-gated YouTube workflow for the CRAFTORIA channel.
+A zero-budget-first YouTube workflow for the CRAFTORIA channel. Original AI scene generation is being validated on free Kaggle GPU sessions before production uploads are enabled.
 
 **Brand:** CRAFTORIA — NO FACE. NO WORDS. JUST CRAFT.
 
@@ -25,7 +25,7 @@ The 4-minute source master is passed to the next-day Shorts job using a GitHub A
 
 ## Footage rights and quality gates
 
-The worker searches Wikimedia Commons and the Internet Archive for reusable workshop video. It accepts only public-domain, CC0 or CC BY material (CC BY-SA is rejected unless compatible channel licensing is explicitly supported); it rejects non-commercial and no-derivatives licenses. Every upload description includes the source, creator and license attribution.
+Legacy stock-footage acquisition is disabled for CRAFTORIA. The free AI generation experiment is in `kaggle/craftoria-ai-scene-smoke.ipynb` and uses Wan 2.1 T2V 1.3B to produce one short, silent, vertical test scene. It does not upload to YouTube. A successful visual, runtime, and resource test is required before connecting its output to the production worker.
 
 Before upload, the worker requires:
 - A real video file with both video and audio streams.
@@ -46,15 +46,15 @@ If a suitable licensed source cannot be found, the job fails safely. It does not
 - Daily worker: GitHub Actions, no Termux required
 - YouTube uploads and approval-based scheduling: YouTube Data API v3 + OAuth 2.0
 
-TinyFish and Kaggle are not part of the CRAFTORIA production path.
+TinyFish is not used. Kaggle is the selected free-GPU validation path; unattended Kaggle execution and artifact transfer are not yet enabled.
 
 ## Safety and schedule
 
-- Uploads are **unlisted** and are never made public automatically.
+- Uploads remain disabled until original AI scene generation, quality validation, and YouTube OAuth are ready.
 - The worker waits for YouTube processing, checks the channel/video state, records the upload and places it in the approval queue.
 - Public scheduling requires an explicit user action in the panel. The API checks the linked channel, unlisted status, processing result, main-video dependency and future Turkey-time schedule.
 - Daily GitHub Actions check: 10:17 Europe/Istanbul.
-- Automation is intentionally disabled until the source-footage smoke test and end-to-end quality check pass.
+- Automation is intentionally disabled until the AI scene test passes, the generated-audio/ASMR strategy is validated, the production artifact handoff is implemented, and the YouTube OAuth connection is renewed.
 
 ## Verification
 
