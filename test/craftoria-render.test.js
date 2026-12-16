@@ -47,6 +47,8 @@ test("CRAFTORIA package renderer creates a verified master and four highlight Sh
 
 test("CRAFTORIA production workflow renders and retains a validated master plus four Shorts",()=>{
   const workflow=fsSync.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(workflow,/setup-node@v7/);
+  assert.match(workflow,/node-version: 22/);
   assert.match(workflow,/assemble-craftoria-package\.mjs/);
   assert.match(workflow,/craftoria-ready-media-/);
   assert.match(workflow,/craftoria-short-4\.mp4/);
