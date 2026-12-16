@@ -351,8 +351,11 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const slug = "craftoria-production-output-" + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
+          const title = "CRAFTORIA Production Output " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
+          const slugify = value => value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          if (slugify(title) !== slug) throw new Error("Kaggle recovery dataset title slug does not match its dataset id");
           const metadata = {
-            title: "CRAFTORIA Production Output " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT,
+            title,
             id: process.env.KAGGLE_USERNAME + "/" + slug,
             licenses: [{ name: "CC0-1.0" }],
             isPrivate: true
