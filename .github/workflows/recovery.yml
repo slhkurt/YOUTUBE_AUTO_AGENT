@@ -64,6 +64,13 @@ jobs:
               throw new Error("Üretim sağlık kontrolü başarısız: " + JSON.stringify(health));
             }
             const status = await request("/api/automation/status");
+            if (status.ok === true && (!status.enabled || !status.craftoriaPipelineReady)) {
+              console.log("CRAFTORIA otomasyonu bilinçli olarak duraklatılmış veya özgün AI sahne üretimi bekliyor; worker tetiklenmeyecek.");
+              await import("node:fs/promises").then(({ appendFile }) =>
+                appendFile(process.env.GITHUB_STEP_SUMMARY, "### CRAFTORIA duraklatıldı\n\nOtomasyon kapalı veya AI sahne üretim hattı hazır değil. Hiçbir video üretilmeyecek ya da yayınlanmayacak.\n")
+              );
+              process.exit(0);
+            }
             const valid = status.ok === true && status.enabled === true && status.craftoriaPipelineReady === true &&
               status.visibility === "public" && status.language_mode === "en" &&
               Number(status.long_video_minutes) === 4 && Number(status.shorts_seconds) === 60 &&
