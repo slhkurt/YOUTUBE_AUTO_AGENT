@@ -606,7 +606,7 @@ export default async function handler(req,res){
   if(path==="automation/attach-craftoria-package"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
    const b=await getBody(req),packageRunId=String(b.packageRunId||""),script=b.scriptJson;
-   if(!b.jobId||!/^\\d+$/.test(packageRunId)||!script||script.format!=="craftoria-v1"||script.package_run_id!==packageRunId||!Array.isArray(script.ai_scene_prompts)||script.ai_scene_prompts.length!==48||!Array.isArray(script.short_segments)||script.short_segments.length!==4||!Array.isArray(script.short_videos)||script.short_videos.length!==4)return json(res,400,{ok:false,error:"Doğrulanmış CRAFTORIA paket kimliği ve tam metadata paketi gerekli"});
+   if(!b.jobId||!/^\d+$/.test(packageRunId)||!script||script.format!=="craftoria-v1"||script.package_run_id!==packageRunId||!Array.isArray(script.ai_scene_prompts)||script.ai_scene_prompts.length!==48||!Array.isArray(script.short_segments)||script.short_segments.length!==4||!Array.isArray(script.short_videos)||script.short_videos.length!==4)return json(res,400,{ok:false,error:"Doğrulanmış CRAFTORIA paket kimliği ve tam metadata paketi gerekli"});
    const db=supabase(),{data:job,error:jobError}=await db.from("agent_automation_jobs").select("id,status,content_type,script_json,long_video_id,long_video_ids").eq("id",b.jobId).single();
    if(jobError)throw jobError;
    if(job.status!=="rendering"||job.content_type!=="long")return json(res,409,{ok:false,error:"CRAFTORIA paket kimliği yalnızca üretimdeki ana video işine bağlanabilir"});
