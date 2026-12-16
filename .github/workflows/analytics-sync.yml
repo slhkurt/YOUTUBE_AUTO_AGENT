@@ -37,6 +37,10 @@ jobs:
           });
           const data = await response.json().catch(() => ({}));
           if (!response.ok || data.ok !== true) {
+            if (response.status === 409 && data.code === "YOUTUBE_REAUTH_REQUIRED") {
+              console.warn("Analytics senkronizasyonu atlandı: Google bağlantısı yenilenmeli. Yönetim panelinden YouTube kanalını yeniden bağlayın.");
+              process.exit(0);
+            }
             console.error("Analytics senkronizasyonu başarısız:", response.status, data.error || "");
             process.exit(1);
           }
