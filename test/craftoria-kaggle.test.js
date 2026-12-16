@@ -60,6 +60,7 @@ test("CRAFTORIA production workflow creates a private Kaggle input dataset and n
   assert.match(workflow,/PUSH_OUTPUT="\$\(kaggle kernels push -p \. 2>&1\)"/);
   assert.match(workflow,/slugify\(title\) !== process\.env\.DATASET_SLUG/);
   assert.match(workflow,/slugify\(title\) !== process\.env\.KERNEL_SLUG/);
+  assert.match(workflow,/slugify\(title\) !== slug/);
   assert.match(workflow,/PUSH_URL=/);
   assert.match(workflow,/ACTUAL_KERNEL_SLUG.*KERNEL_SLUG/);
   assert.match(workflow,/not valid dataset sources\|title does not resolve to the specified id/);
