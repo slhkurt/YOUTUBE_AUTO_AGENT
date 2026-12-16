@@ -13,6 +13,16 @@ on:
         required: false
         type: string
         default: ""
+      scene_start:
+        description: "Zero-based first scene to generate (inclusive); use with a previous batch dataset"
+        required: false
+        type: number
+        default: 0
+      scene_end:
+        description: "Scene index to stop before (exclusive); 48 means the last scene"
+        required: false
+        type: number
+        default: 48
       run_production:
         description: "Generate original AI scenes on Kaggle GPU (no YouTube upload)"
         required: true
@@ -40,6 +50,8 @@ jobs:
       DATASET_SLUG: craftoria-production-input-${{ github.run_id }}-${{ github.run_attempt }}
       PREVIOUS_BATCH_DATASET: ${{ inputs.previous_batch_dataset }}
       TOPIC: ${{ inputs.topic }}
+      CRAFTORIA_SCENE_START: ${{ inputs.scene_start }}
+      CRAFTORIA_SCENE_END: ${{ inputs.scene_end }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -97,7 +109,7 @@ jobs:
             throw new Error("A verified CC0 workshop audio asset is required");
           }
           const root = process.env.RUNNER_TEMP + "/craftoria-production-input";
-          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, package_run_id: process.env.GITHUB_RUN_ID, package_run_attempt: process.env.GITHUB_RUN_ATTEMPT, audio: data.audio }, null, 2));
+          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, package_run_id: process.env.GITHUB_RUN_ID, package_run_attempt: process.env.GITHUB_RUN_ATTEMPT, scene_start: Number(process.env.CRAFTORIA_SCENE_START || 0), scene_end: Number(process.env.CRAFTORIA_SCENE_END || 48), audio: data.audio }, null, 2));
           await fs.writeFile(root + "/audio-source.json", JSON.stringify(data.audio, null, 2));
           console.log("Brief ready:", data.script.title);
           console.log("Scene prompts:", data.script.ai_scene_prompts.length, "Shorts:", data.script.short_segments.length);
