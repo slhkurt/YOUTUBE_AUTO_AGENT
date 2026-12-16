@@ -6,7 +6,7 @@ import { google } from "googleapis";
 import { assertVideoDuration as assertDuration, buildAtempoFilter } from "../lib/video-duration.js";
 import { captionChunks, cleanCaptionText } from "../lib/captions.js";
 import { splitScenesIntoParts } from "../lib/long-video-parts.js";
-import { assembleCraftoriaMaster } from "../lib/craftoria-ai-pipeline.js";
+import { downloadCraftoriaReadyPackage } from "../lib/craftoria-ready-package.js";
 import { sanitizeYoutubeDescription, cleanMetadataText, validateYoutubeMetadata, fitYoutubeTitle, repairCraftoriaShortMetadata } from "../lib/youtube-metadata.js";
 
 const base=(process.env.APP_BASE_URL||"").replace(/\/$/,"");
@@ -390,20 +390,27 @@ function normalizeCraftoriaShortSegments(items){
  if(ordered.some((item,i)=>i>0&&item.start-ordered[i-1].start<30))throw new Error("CRAFTORIA Shorts highlight başlangıçları en az 30 saniye farklı olmalı");
  return normalized;
 }
-async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoIds=[],resumeShortVideoIds=[]}){
- script.short_segments=normalizeCraftoriaShortSegments(script.short_segments);
+async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoIds=[],resumeShortVideoIds=[],readyPackage}){
  if(process.env.CRAFTORIA_PIPELINE_READY!=="true")throw new Error("CRAFTORIA AI pipeline readiness environment gate is closed; no upload allowed.");
- const manifestPath=process.env.CRAFTORIA_AI_MANIFEST_PATH||"";
- const master=path.join(work,"craftoria-master.mp4");
- let source=process.env.CRAFTORIA_SOURCE_VIDEO_PATH||"";
- const assemble=async destination=>{
-  if(!manifestPath)throw new Error("CRAFTORIA özgün AI sahne manifesti bulunamadı. Kaggle üretim paketi bağlanmadan video oluşturulmayacak.");
-  if(!Array.isArray(script.ai_scene_prompts)||script.ai_scene_prompts.length!==48)throw new Error("CRAFTORIA için 48 doğrulanmış Gemini AI sahne promptu gerekli.");
-  return await assembleCraftoriaMaster({manifestPath,destination,run,probe:probeCraftVideo,workDir:work,shortsPlan:script.short_segments,scenePrompts:script.ai_scene_prompts});
+ if(!readyPackage?.files?.master||readyPackage.files.shorts?.length!==4)throw new Error("Doğrulanmış CRAFTORIA hazır medya paketi worker'a aktarılmadı.");
+ const packageRunId=String(readyPackage.runId||readyPackage.metadata.package_run_id||"");
+ if(!packageRunId||String(readyPackage.metadata.package_run_id)!==packageRunId)throw new Error("CRAFTORIA paket kimliği doğrulanamadı.");
+ if(script.package_run_id&&String(script.package_run_id)!==packageRunId)throw new Error("Günlük işin paket kimliği indirilen CRAFTORIA paketiyle eşleşmiyor.");
+ script.package_run_id=packageRunId;
+ script.short_segments=normalizeCraftoriaShortSegments(readyPackage.job.short_segments||readyPackage.metadata.shorts);
+ script.short_videos=readyPackage.job.short_videos;
+ if(!Array.isArray(script.short_videos)||script.short_videos.length!==4)throw new Error("CRAFTORIA dört ayrı Shorts metadata kaydı içermiyor.");
+ const master=readyPackage.files.master;
+ const media={
+  sceneCount:readyPackage.metadata.ai_scene_count,
+  prompts:readyPackage.metadata.scene_prompts,
+  attribution:readyPackage.metadata.audio.attribution,
+  audioSourceUrl:readyPackage.metadata.audio.source_url,
+  audioLicense:readyPackage.metadata.audio.license,
+  shorts:script.short_segments
  };
  if(contentType==="long"){
-  const media=await assemble(master);
-  const finalScript={...script,ai_scene_count:media.sceneCount,audio_attribution:media.attribution,audio_source_url:media.audioSourceUrl,audio_license:media.audioLicense,ai_scene_prompts:media.prompts,short_segments:media.shorts};
+  const finalScript={...script,ai_scene_count:media.sceneCount,audio_attribution:media.attribution,audio_source_url:media.audioSourceUrl,audio_license:media.audioLicense,ai_scene_prompts:media.prompts,short_segments:media.shorts,package_run_id:packageRunId};
   const uploadScript={...finalScript,description:(script.description||"")+"\n\nWorkshop sound attribution:\n"+media.attribution+"\nSource: "+media.audioSourceUrl+"\nLicense: "+media.audioLicense};
   const thumb=path.join(work,"craftoria-thumbnail.jpg");
   try{await run("ffmpeg",["-y","-ss","35","-i",master,"-vf","scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720","-frames:v","1",thumb]);}catch(error){console.warn("CRAFTORIA thumbnail render skipped:",String(error.message||error).slice(0,180));}
@@ -414,36 +421,28 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
    await fs.copyFile(master,artifactPath);
    const done=await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,longVideoId:id,longVideoIds:[id],scriptJson:finalScript})});
    const result=await done.json().catch(()=>({}));if(!done.ok)throw new Error(result.error||"CRAFTORIA ana video kaydı tamamlanamadı");
-   console.log("CRAFTORIA özgün AI ana video özel olarak yüklendi ve yayın takvimine alındı:",id);
+   console.log("CRAFTORIA doğrulanmış AI ana video özel olarak yüklendi ve yayın takvimine alındı:",id,"paket:",packageRunId);
   }catch(error){error.craftoriaLongIds=[id];throw error;}
   return;
  }
- const sourceExists=source&&await fs.stat(source).then(stat=>stat.isFile()).catch(()=>false);
- if(!sourceExists){
-  if(!source)throw new Error("Shorts ana video artifact yolu tanımlanmadı");
-  console.warn("Ana video artifact bulunamadı; özgün AI manifestinden yeniden oluşturuluyor.");
-  const media=await assemble(source);
-  script.audio_attribution=script.audio_attribution||media.attribution;
-  script.audio_source_url=script.audio_source_url||media.audioSourceUrl;
-  script.audio_license=script.audio_license||media.audioLicense;
-  script.short_segments=media.shorts;
- }
- const sourceCheck=await probeCraftVideo(source);
- if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239||sourceCheck.duration>241||Math.abs(sourceCheck.aspectRatio-9/16)>0.02)throw new Error("AI ana video artifact dosyası eksik, sessiz veya 9:16 dikey formatta değil; Shorts durduruldu.");
- const items=script.short_videos||[];if(items.length!==4)throw new Error("CRAFTORIA Shorts paketi dört video içermiyor");
- const segments=script.short_segments||[];if(segments.length!==4)throw new Error("Shorts için AI tarafından seçilmiş dört ayrı bölüm bulunamadı");const starts=segments.map(item=>Number(item.start));if(starts.some((start,i)=>!Number.isInteger(start)||start<0||start>180||segments[i].duration!==60)||new Set(starts).size!==4)throw new Error("AI Shorts bölüm zamanları geçersiz");const ids=[...resumeShortVideoIds];if(ids.length>4)throw new Error("Devam ettirilecek Shorts kimliği sayısı dört videoyu aşıyor");
+ const sourceCheck=await probeCraftVideo(master);
+ if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239||sourceCheck.duration>241||Math.abs(sourceCheck.aspectRatio-9/16)>0.02)throw new Error("CRAFTORIA Shorts kaynağı olan ana video doğrulanamadı.");
+ const items=script.short_videos||[];
+ const segments=script.short_segments||[];
+ const ids=[...resumeShortVideoIds];
+ if(ids.length>4)throw new Error("Devam ettirilecek Shorts kimliği sayısı dört videoyu aşıyor");
  try{
   for(let i=ids.length;i<4;i++){
-   const item=items[i],plan=segments[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");await renderCraftoriaShort(source,file,plan.start);
+   const item=items[i],plan=segments[i],file=readyPackage.files.shorts[i];
    const relatedLongUrl=job.source_long_video_id?"https://www.youtube.com/watch?v="+encodeURIComponent(job.source_long_video_id):"";
    const shortDescription=[item.description||"",plan.hook,relatedLongUrl?"Watch the full workshop video: "+relatedLongUrl:"","Workshop sound attribution: "+(script.audio_attribution||"See the related main video.")].filter(Boolean).join("\n\n");
    const payload={...script,title:item.title,description:shortDescription,short_title:item.title,short_description:shortDescription,tags:item.tags||script.tags||[]};
    const id=await uploadVideo(youtube,file,payload,"private",true,id=>checkpointUploadedVideo(job.id,id));ids.push(id);
-   console.log("CRAFTORIA AI Shorts",i+1,"özel yüklendi:",id);
+   console.log("CRAFTORIA doğrulanmış Shorts",i+1,"özel yüklendi:",id);
   }
   const done=await fetchWithRetry(base+"/api/automation/complete",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,shortVideoIds:ids})});
   const result=await done.json().catch(()=>({}));if(!done.ok)throw new Error(result.error||"CRAFTORIA Shorts kayıtları tamamlanamadı");
-  console.log("Dört CRAFTORIA AI Shorts planlandı:",ids.join(", "));
+  console.log("Dört CRAFTORIA AI Shorts planlandı:",ids.join(", "),"paket:",packageRunId);
  }catch(error){if(error.videoId&&!ids.includes(error.videoId))ids.push(error.videoId);error.craftoriaShortIds=ids;throw error;}
 }
 
@@ -471,11 +470,20 @@ async function main(){
  if(responseText&&!Object.keys(data).length){throw new Error("Hazırlık API JSON yerine yanıt döndürdü (HTTP "+r.status+"): "+responseText.replace(/\\s+/g," ").slice(0,240));}
  if(!r.ok){if(r.status===409&&data.error==="Otomasyon panelden etkinleştirilmemiş"){console.log("Otomasyon panelden kapalı; bulut çalışanı güvenli biçimde durdu. Video yüklenmedi.");return;}throw new Error("Hazırlık API isteği başarısız (HTTP "+r.status+"): "+(data.error||"bilinmeyen sunucu hatası"));}
  if(data.alreadyDone){console.log("Bugünün işi zaten tamamlanmış.");return;}if(data.skipped){console.log("Otomasyon güvenli biçimde atlandı:",data.reason||"başlangıç tarihi henüz gelmedi");return;}
- const {job,script,accessToken,visibility,targetDurationSeconds,resumeLongVideoIds=[],resumeShortVideoIds=[]}=data;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("CRAFTORIA: 9:16 tam ekran dikey video; ana video 4 dakika, Shorts 60 saniye × 4.");script.language=job.language;
+ const {job,accessToken,visibility,targetDurationSeconds,resumeLongVideoIds=[],resumeShortVideoIds=[]}=data;let script=data.script;if(!job?.id||!accessToken||!script)throw new Error("Sunucu eksik üretim verisi döndürdü");console.log("CRAFTORIA: 9:16 tam ekran dikey video; ana video 4 dakika, Shorts 60 saniye × 4.");script.language=job.language;
  const auth=new google.auth.OAuth2();auth.setCredentials({access_token:accessToken});const youtube=google.youtube({version:"v3",auth});
  const attributions=new Set();let uploadedLongId=null;const uploadedLongIds=[];const uploadedShortIds=[];
  try{
-  if(script.format!=="craftoria-v1")throw new Error("Eski belgesel/seslendirme üretim motoru devre dışı. Yalnızca CRAFTORIA sessiz atölye paketi kabul edilir; video yüklenmedi.");await runCraftoriaJob({youtube,job,script,contentType:data.contentType,resumeLongVideoIds,resumeShortVideoIds});return;
+  if(script.format!=="craftoria-v1")throw new Error("Eski belgesel/seslendirme üretim motoru devre dışı. Yalnızca CRAFTORIA sessiz atölye paketi kabul edilir; video yüklenmedi.");
+  const readyPackage=await downloadCraftoriaReadyPackage({repository:process.env.GITHUB_REPOSITORY,token:process.env.GH_TOKEN,runId:script.package_run_id||null,outputDir:path.join(process.env.RUNNER_TEMP||os.tmpdir(),"craftoria-ready-media"),probe:probeCraftVideo});
+  if(data.contentType==="long"){
+   Object.assign(script,readyPackage.job);
+   script.package_run_id=readyPackage.runId;
+  }else if(String(script.package_run_id||"")!==readyPackage.runId){
+   throw new Error("Shorts günü için ana videonun orijinal CRAFTORIA üretim paketi bulunamadı; başka bir projeye ait klipler kullanılmayacak.");
+  }
+  script.language=job.language;
+  await runCraftoriaJob({youtube,job,script,contentType:data.contentType,resumeLongVideoIds,resumeShortVideoIds,readyPackage});return;
   if(data.contentType==="long"){
    let completed=false;
    for(let attempt=0;attempt<4;attempt++){
