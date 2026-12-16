@@ -120,7 +120,7 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const meta = {
-            title: "CRAFTORIA Production Input " + process.env.GITHUB_RUN_ID,
+            title: "CRAFTORIA Production Input " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT,
             id: process.env.KAGGLE_USERNAME + "/" + process.env.DATASET_SLUG,
             licenses: [{ name: "CC0-1.0" }],
             isPrivate: true
@@ -310,13 +310,13 @@ jobs:
           import fs from "node:fs";
           const slug = "craftoria-production-output-" + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
           const metadata = {
-            title: "CRAFTORIA Production Batch " + process.env.GITHUB_RUN_ID,
+            title: "CRAFTORIA Production Output " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT,
             id: process.env.KAGGLE_USERNAME + "/" + slug,
             licenses: [{ name: "CC0-1.0" }],
             isPrivate: true
           };
           fs.writeFileSync(process.env.RUNNER_TEMP + "/craftoria-recovery-dataset/dataset-metadata.json", JSON.stringify(metadata, null, 2));
-          fs.writeFileSync(process.env.GITHUB_OUTPUT, "dataset_ref=" + metadata.id + "\\n", { flag: "a" });
+          fs.writeFileSync(process.env.GITHUB_OUTPUT, "dataset_ref=" + metadata.id + "\n", { flag: "a" });
           NODE
           cd "$RUNNER_TEMP/craftoria-recovery-dataset"
           kaggle datasets create -p . --dir-mode zip
