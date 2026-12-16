@@ -483,6 +483,11 @@ async function main(){
    throw new Error("Shorts günü için ana videonun orijinal CRAFTORIA üretim paketi bulunamadı; başka bir projeye ait klipler kullanılmayacak.");
   }
   script.language=job.language;
+  if(data.contentType==="long"){
+   const attached=await fetchWithRetry(base+"/api/automation/attach-craftoria-package",{method:"POST",headers:apiHeaders,body:JSON.stringify({jobId:job.id,packageRunId:readyPackage.runId,scriptJson:script})},"CRAFTORIA package checkpoint");
+   const attachedData=await attached.json().catch(()=>({}));
+   if(!attached.ok||attachedData.attached!==true)throw new Error(attachedData.error||"CRAFTORIA üretim paketi iş kaydına bağlanamadı; YouTube yüklemesi yapılmadı.");
+  }
   await runCraftoriaJob({youtube,job,script,contentType:data.contentType,resumeLongVideoIds,resumeShortVideoIds,readyPackage});return;
   if(data.contentType==="long"){
    let completed=false;
