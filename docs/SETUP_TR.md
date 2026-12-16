@@ -94,4 +94,5 @@ Google Cloud Console'da aynı OAuth istemcisinin bulunduğu projede **YouTube Re
 - Günlük worker, GitHub Actions'ın yerleşik `github.token` erişimiyle önceki uzun videonun `package_run_id` değerine göre **aynı** artifact'i indirir. Paket kimliği, SHA-256, süre, ses ve 9:16 kontrolleri geçmeden YouTube yüklemesi başlamaz.
 - Uzun video işine paket kimliği yüklemeden önce Supabase iş kaydına yazılır; böylece yarıda kalan iş tekrarlandığında başka bir pakete kaymaz.
 - API tarafındaki Vercel Production değişkeni `CRAFTORIA_PIPELINE_READY` tek kaynaklı güvenlik kapısıdır; GitHub worker bu değeri korumalı durum API yanıtından alır. Başlangıçta `false` kalmalıdır. Gerçek 48 sahne üretimi, tam medya paketi ve YouTube OAuth yenilemesi doğrulanmadan `true` yapılmamalıdır.
+- Her başarılı üretim paketi yalnızca bir ana video işi için kullanılabilir. Aynı paketin başka bir uzun videoda tekrar kullanılması API tarafından reddedilir; yeni uzun video döngüsü için yeni Kaggle üretimi gerekir.
 - Supabase otomasyon ayarı `enabled=false` kalmalıdır. Bu ayar, yayınları otomatik açan son kapıdır.
