@@ -384,6 +384,7 @@ async function craftoriaRenderSmoke(){
  console.log("CRAFTORIA TAM RENDER TESTİ BAŞARILI — YouTube yüklemesi yapılmadı.");
 }
 async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoIds=[],resumeShortVideoIds=[]}){
+ if(process.env.CRAFTORIA_PIPELINE_READY!=="true")throw new Error("CRAFTORIA AI pipeline readiness environment gate is closed; no upload allowed.");
  const manifestPath=process.env.CRAFTORIA_AI_MANIFEST_PATH||"";
  const master=path.join(work,"craftoria-master.mp4");
  let source=process.env.CRAFTORIA_SOURCE_VIDEO_PATH||"";
