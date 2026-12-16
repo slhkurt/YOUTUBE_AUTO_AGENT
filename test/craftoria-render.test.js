@@ -56,7 +56,10 @@ test("CRAFTORIA production workflow renders and retains a validated master plus 
   assert.match(workflow,/craftoria-production\.json/);
   assert.match(workflow,/if: success\(\)/);
   assert.match(workflow,/overwrite: true/);
-  assert.match(workflow,/Persist private Kaggle production batch[\\s\\S]*?continue-on-error: true/);
+  const recoveryStep=workflow.indexOf("Persist private Kaggle production batch");
+  assert.ok(recoveryStep>=0);
+  assert.ok(workflow.indexOf("continue-on-error: true",recoveryStep)>recoveryStep);
+  assert.match(workflow,/steps\.validate\.outputs\.full == 'true'/);
 });
 
 test("CRAFTORIA API and cloud worker share explicit readiness and package handoff gates",()=>{
