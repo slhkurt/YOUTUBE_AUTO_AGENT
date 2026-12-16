@@ -50,7 +50,7 @@ test("CRAFTORIA assembler normalizes each AI scene and mixes attributed workshop
 });
 test("CRAFTORIA assembler refuses landscape AI scenes before rendering",async()=>{
   const f=await fixture();
-  try{await assert.rejects(()=>assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async()=>{},probe:async()=>({hasVideo:true,hasAudio:false,duration:5,width:1280,height:720,aspectRatio:16/9})}),/9:16 görüntü doğrulaması/);}
+  try{await assert.rejects(()=>assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async()=>{},probe:async(file)=>file.endsWith("workshop.wav")?({hasVideo:false,hasAudio:true,duration:240,width:0,height:0,aspectRatio:0}):({hasVideo:true,hasAudio:false,duration:5,width:1280,height:720,aspectRatio:16/9})}),/9:16 görüntü doğrulaması/);}
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
 test("CRAFTORIA manifest rejects overlapping Shorts selections",async()=>{
