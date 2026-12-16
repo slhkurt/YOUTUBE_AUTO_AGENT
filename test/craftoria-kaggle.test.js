@@ -35,14 +35,17 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
   assert.match(source,/sha256/);
   assert.match(source,/craftoria-production-batch/);
   assert.match(source,/workshop-audio\.wav/);
-  assert.match(source,/CRAFTORIA_SCENE_START/);
-  assert.match(source,/CRAFTORIA_SCENE_END/);
+  assert.match(source,/START_SCENE = int\(job\.get\('scene_start', 0\)\)/);
+  assert.match(source,/END_SCENE = int\(job\.get\('scene_end', 48\)\)/);
   assert.match(source,/youtube/i);
 });
 
 test("CRAFTORIA production workflow creates a private Kaggle input dataset and never publishes",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(workflow,/workflow_dispatch/);
+  assert.match(workflow,/scene_start:/);
+  assert.match(workflow,/scene_end:/);
+  assert.match(workflow,/scene_start above zero requires previous_batch_dataset/);
   assert.match(workflow,/KAGGLE_USERNAME/);
   assert.match(workflow,/KAGGLE_KEY/);
   assert.match(workflow,/AUTOMATION_SECRET/);
