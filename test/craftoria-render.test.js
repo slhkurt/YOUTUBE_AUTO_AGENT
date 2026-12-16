@@ -23,7 +23,7 @@ test("CRAFTORIA package renderer creates a verified master and four highlight Sh
   const manifest = { schema_version: 1, scenes, shorts, audio: { file: "workshop-audio.wav", license: "CC0", source_url: "https://example.org/audio", attribution: "Original workshop sounds released under CC0." } };
   const prompts = scenes.map(scene => scene.prompt);
   await fs.writeFile(path.join(input, "manifest.json"), JSON.stringify(manifest));
-  await fs.writeFile(path.join(input, "craftoria_job.json"), JSON.stringify({ title: "Restoring a hand plane", description: "Original workshop restoration.", tags: ["woodworking"], ai_scene_prompts: prompts, short_segments: shorts }));
+  await fs.writeFile(path.join(input, "craftoria_job.json"), JSON.stringify({ format: "craftoria-v1", package_run_id: "123456789", package_run_attempt: 1, title: "Restoring a hand plane", description: "Original workshop restoration.", tags: ["woodworking"], ai_scene_prompts: prompts, short_segments: shorts, short_videos: shorts.map((item, i) => ({ title: "Workshop short " + (i + 1), description: item.hook, tags: ["woodworking"] })) }));
   const commands = [];
   try {
     const result = await renderCraftoriaPackage({
@@ -34,6 +34,7 @@ test("CRAFTORIA package renderer creates a verified master and four highlight Sh
         : { hasVideo: true, hasAudio: !file.includes("scene-"), duration: file.includes("short-") ? 60 : file.includes("master") ? 240 : 5, width: 720, height: 1280, aspectRatio: 9 / 16 }
     });
     assert.equal(result.ai_scene_count, 48);
+    assert.equal(result.package_run_id, "123456789");
     assert.equal(result.shorts.length, 4);
     assert.deepEqual(result.shorts.map(item => item.start), [0, 60, 120, 180]);
     assert.equal(commands.length, 53);
