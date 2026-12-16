@@ -139,8 +139,11 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
+          const title = "CRAFTORIA Production Input " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
+          const slugify = value => value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          if (slugify(title) !== process.env.DATASET_SLUG) throw new Error("Kaggle dataset title slug does not match DATASET_SLUG");
           const meta = {
-            title: "CRAFTORIA Production Input " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT,
+            title,
             id: process.env.KAGGLE_USERNAME + "/" + process.env.DATASET_SLUG,
             licenses: [{ name: "CC0-1.0" }],
             isPrivate: true
@@ -182,9 +185,12 @@ jobs:
           import fs from "node:fs";
           const sources = [process.env.KAGGLE_USERNAME + "/" + process.env.DATASET_SLUG];
           if (process.env.PREVIOUS_BATCH_DATASET) sources.push(process.env.PREVIOUS_BATCH_DATASET);
+          const title = "CRAFTORIA Original AI Production " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
+          const slugify = value => value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          if (slugify(title) !== process.env.KERNEL_SLUG) throw new Error("Kaggle kernel title slug does not match KERNEL_SLUG");
           const metadata = {
             id: process.env.KAGGLE_USERNAME + "/" + process.env.KERNEL_SLUG,
-            title: "CRAFTORIA Original AI Production " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT,
+            title,
             code_file: "craftoria-production.ipynb",
             language: "python",
             kernel_type: "notebook",
@@ -210,6 +216,18 @@ jobs:
             echo "::error::Kaggle rejected the input dataset or canonical kernel slug. Refusing to wait on a broken kernel."
             exit 1
           fi
+          PUSH_URL="$(printf '%s' "$PUSH_OUTPUT" | grep -Eo 'https://www\.kaggle\.com/code/[^[:space:]]+' | tail -n 1 || true)"
+          if [ -z "$PUSH_URL" ]; then
+            echo "::error::Kaggle did not return the canonical notebook URL; refusing to poll an unverified kernel slug."
+            exit 1
+          fi
+          ACTUAL_KERNEL_SLUG="${PUSH_URL##*/}"
+          ACTUAL_KERNEL_SLUG="${ACTUAL_KERNEL_SLUG%%\?*}"
+          if [ "$ACTUAL_KERNEL_SLUG" != "$KERNEL_SLUG" ]; then
+            echo "::error::Kaggle canonical URL slug '$ACTUAL_KERNEL_SLUG' differs from KERNEL_SLUG '$KERNEL_SLUG'."
+            exit 1
+          fi
+          echo "Verified Kaggle notebook slug: $ACTUAL_KERNEL_SLUG"
 
       - name: Wait for Kaggle production kernel
         shell: bash
