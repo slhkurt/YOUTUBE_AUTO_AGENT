@@ -417,7 +417,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
   script.audio_attribution=script.audio_attribution||media.attribution;
   script.audio_source_url=script.audio_source_url||media.audioSourceUrl;
   script.audio_license=script.audio_license||media.audioLicense;
-  script.shorts_plan=script.shorts_plan||media.shorts;
+  script.short_segments=script.short_segments||media.shorts;
  }
  const sourceCheck=await probeCraftVideo(source);
  if(!sourceCheck.hasVideo||!sourceCheck.hasAudio||sourceCheck.duration<239||sourceCheck.duration>241||Math.abs(sourceCheck.aspectRatio-9/16)>0.02)throw new Error("AI ana video artifact dosyası eksik, sessiz veya 9:16 dikey formatta değil; Shorts durduruldu.");
