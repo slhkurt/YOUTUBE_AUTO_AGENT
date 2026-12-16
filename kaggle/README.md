@@ -29,3 +29,8 @@ The repository includes a manual workflow: **Actions → CRAFTORIA free Kaggle A
 - `KAGGLE_KEY`: the API key generated in Kaggle Account Settings → API.
 
 The workflow submits the notebook as a private Kaggle kernel, waits up to 90 minutes, downloads the MP4/JSON result and stores a 7-day GitHub Actions artifact. It does not publish to YouTube and does not turn on the daily worker. The notebook uses Kaggle's available free GPU quota; availability is account- and quota-dependent.
+
+
+## Full production notebook (not yet connected to the unattended worker)
+
+`craftoria-production.ipynb` is the separate 48-scene production template. It expects a Kaggle input dataset containing `craftoria_job.json` (the exact 48 Gemini prompts, four Shorts highlight windows and audio license metadata) plus a continuous 240-second `workshop-audio.wav` with commercial-use rights, source URL and attribution. It generates 5-second portrait clips at 480×832, saves each clip with SHA-256, writes a manifest and report, and creates a ZIP batch. Existing scene files are skipped on reruns within the same `/kaggle/working` session. For a new Kaggle session, download and re-add the previous batch archive as an input dataset, restore its `scenes/` folder, and run the missing scene range. A partial batch is intentionally reported as incomplete but still archived for recovery. This notebook does not publish to YouTube and the cloud worker does not yet invoke it automatically.
