@@ -108,3 +108,17 @@ test("CRAFTORIA Kaggle status polling fails fast on permission errors and retrie
   assert.match(workflow,/not found\|404\|429\|500\|502\|503\|504\|temporarily unavailable\|timed out\|connection reset/);
   assert.match(workflow,/permission failures are not transient/);
 });
+
+test("CRAFTORIA partial Kaggle batches are valid recovery checkpoints and never render",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(workflow,/id: validate/);
+  assert.match(workflow,/completed \+ len\(missing\) != 48/);
+  assert.match(workflow,/expected_missing/);
+  assert.match(workflow,/full=\\" \+ \(\\"true\\" if full else \\"false\\"\)/);
+  assert.match(workflow,/steps\.validate\.outputs\.full == 'true'/);
+  assert.match(workflow,/partial batch verified/);
+  assert.match(workflow,/successful recovery checkpoint/);
+  assert.match(workflow,/Persist private Kaggle production batch for future resume/);
+  assert.match(workflow,/previous_batch_dataset/);
+  assert.match(workflow,/No video will be rendered or published/);
+});
