@@ -176,6 +176,31 @@ jobs:
             exit 1
           fi
           echo "Kaggle input dataset is ready and both required files are indexed."
+          if [ -n "$PREVIOUS_BATCH_DATASET" ]; then
+            echo "Verifying previous private checkpoint dataset: $PREVIOUS_BATCH_DATASET"
+            PREVIOUS_READY=false
+            for attempt in $(seq 1 60); do
+              set +e
+              PREVIOUS_FILES="$(kaggle datasets files "$PREVIOUS_BATCH_DATASET" 2>&1)"
+              PREVIOUS_CODE=$?
+              set -e
+              if [ "$PREVIOUS_CODE" -eq 0 ] && echo "$PREVIOUS_FILES" | grep -q 'craftoria-production-batch.zip'; then
+                echo "$PREVIOUS_FILES"
+                PREVIOUS_READY=true
+                break
+              fi
+              if echo "$PREVIOUS_FILES" | grep -Eqi 'permission.*denied|forbidden|not authorized|access denied'; then
+                echo "::error::Previous Kaggle checkpoint is private to another account or inaccessible: $PREVIOUS_FILES"
+                exit 1
+              fi
+              echo "Previous checkpoint is not fully indexed yet ($attempt/60): $PREVIOUS_FILES"
+              sleep 10
+            done
+            if [ "$PREVIOUS_READY" != true ]; then
+              echo "::error::Previous Kaggle checkpoint did not expose craftoria-production-batch.zip within 10 minutes."
+              exit 1
+            fi
+          fi
 
       - name: Prepare private Kaggle GPU kernel
         run: |
