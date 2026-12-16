@@ -24,7 +24,7 @@ jobs:
     env:
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
-      KERNEL_SLUG: craftoria-ai-scene-smoke
+      KERNEL_SLUG: craftoria-ai-scene-smoke-${{ github.run_id }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,7 +34,7 @@ jobs:
           test -n "$KAGGLE_USERNAME" || { echo "::error::GitHub secret KAGGLE_USERNAME is missing"; exit 1; }
           test -n "$KAGGLE_KEY" || { echo "::error::GitHub secret KAGGLE_KEY is missing"; exit 1; }
 
-      - name: Prepare Kaggle notebook metadata
+      - name: Prepare isolated Kaggle notebook metadata
         run: |
           mkdir -p "$RUNNER_TEMP/craftoria-kaggle"
           cp kaggle/craftoria-ai-scene-smoke.ipynb "$RUNNER_TEMP/craftoria-kaggle/craftoria-ai-scene-smoke.ipynb"
@@ -42,7 +42,7 @@ jobs:
           import fs from "node:fs";
           const metadata = {
             id: process.env.KAGGLE_USERNAME + "/" + process.env.KERNEL_SLUG,
-            title: "CRAFTORIA Free AI Scene Smoke Test",
+            title: "CRAFTORIA GPU Smoke " + process.env.GITHUB_RUN_ID,
             code_file: "craftoria-ai-scene-smoke.ipynb",
             language: "python",
             kernel_type: "notebook",
@@ -62,7 +62,7 @@ jobs:
           python -m pip install --upgrade pip kaggle
           kaggle --version
 
-      - name: Submit notebook to Kaggle GPU
+      - name: Submit isolated notebook to Kaggle GPU
         working-directory: ${{ runner.temp }}/craftoria-kaggle
         run: kaggle kernels push -p .
 
@@ -71,21 +71,32 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 90); do
-            status="$(kaggle kernels status "$KAGGLE_USERNAME/$KERNEL_SLUG" 2>&1 || true)"
+            set +e
+            status="$(kaggle kernels status "$KAGGLE_USERNAME/$KERNEL_SLUG" 2>&1)"
+            status_code=$?
+            set -e
             echo "Kaggle status ($attempt/90): $status"
-            if echo "$status" | grep -Eqi 'complete|KernelWorkerStatus.COMPLETE'; then
+            if [ "$status_code" -ne 0 ]; then
+              if echo "$status" | grep -Eqi '429|500|502|503|504|temporarily unavailable|timed out|connection reset'; then
+                echo "Kaggle status API transient error; next poll will retry."
+              else
+                echo "::error::Kaggle status command failed: $status"
+                exit "$status_code"
+              fi
+            elif echo "$status" | grep -Eqi 'KernelWorkerStatus\.COMPLETE|\bcomplete\b'; then
               exit 0
-            fi
-            if echo "$status" | grep -Eqi 'error|failed|cancelled'; then
+            elif echo "$status" | grep -Eqi 'KernelWorkerStatus\.(ERROR|CANCELLED)|\b(error|failed|cancelled)\b'; then
               echo "::error::Kaggle notebook failed: $status"
               exit 1
+            elif ! echo "$status" | grep -Eqi 'KernelWorkerStatus\.(QUEUED|RUNNING|INITIALIZING)|\b(queued|running|initializing|pending)\b'; then
+              echo "::warning::Unrecognized Kaggle state; continuing bounded polling."
             fi
             sleep 60
           done
           echo "::error::Kaggle GPU run exceeded 90 minutes; output is not considered ready."
           exit 1
 
-      - name: Download AI scene test output
+      - name: Download and validate AI scene test output
         run: |
           mkdir -p "$RUNNER_TEMP/craftoria-kaggle-output"
           kaggle kernels output "$KAGGLE_USERNAME/$KERNEL_SLUG" -p "$RUNNER_TEMP/craftoria-kaggle-output"
@@ -96,6 +107,6 @@ jobs:
       - name: Store smoke-test artifact
         uses: actions/upload-artifact@v4
         with:
-          name: craftoria-kaggle-ai-scene-smoke
+          name: craftoria-kaggle-ai-scene-smoke-${{ github.run_id }}
           path: ${{ runner.temp }}/craftoria-kaggle-output/
           retention-days: 7
