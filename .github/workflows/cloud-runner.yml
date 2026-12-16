@@ -111,42 +111,6 @@ jobs:
         run: |
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
-      - name: Locate previous successful CRAFTORIA master artifact
-        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
-        id: previous_master
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node --input-type=module <<'NODE'
-          const headers = { Authorization: "Bearer " + process.env.GH_TOKEN, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
-          const endpoint = "https://api.github.com/repos/" + process.env.GITHUB_REPOSITORY + "/actions/workflows/cloud-runner.yml/runs?status=success&per_page=20";
-          const response = await fetch(endpoint, { headers });
-          if (!response.ok) throw new Error("Önceki CRAFTORIA çalışmaları okunamadı: HTTP " + response.status);
-          const data = await response.json();
-          for (const run of data.workflow_runs || []) {
-            if (String(run.id) === process.env.GITHUB_RUN_ID) continue;
-            const result = await fetch("https://api.github.com/repos/" + process.env.GITHUB_REPOSITORY + "/actions/runs/" + run.id + "/artifacts?per_page=100", { headers });
-            if (!result.ok) continue;
-            const artifacts = await result.json();
-            const match = (artifacts.artifacts || []).find(item => item.name === "craftoria-master-latest" && !item.expired);
-            if (match) {
-              await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, `run_id=${run.id}\n`));
-              console.log("Önceki ana video bulundu; run:", run.id);
-              process.exit(0);
-            }
-          }
-          console.log("Önceki ana video artifact bulunamadı; bugünkü Shorts işi güvenli biçimde durdurulacak.");
-          NODE
-      - name: Restore previous CRAFTORIA master for next-day Shorts
-        if: steps.automation.outputs.enabled == 'true' && steps.previous_master.outputs.run_id != ''
-        uses: actions/download-artifact@v4
-        with:
-          name: craftoria-master-latest
-          path: ${{ runner.temp }}
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: ${{ steps.previous_master.outputs.run_id }}
-        continue-on-error: true
       - name: Run cloud worker
         if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
         env:
@@ -162,12 +126,3 @@ jobs:
             sleep $((attempt * 60))
           done
           exit 1
-      - name: Save CRAFTORIA master for next-day Shorts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: craftoria-master-latest
-          path: ${{ runner.temp }}/craftoria-master.mp4
-          retention-days: 7
-          overwrite: true
-          if-no-files-found: ignore
