@@ -75,7 +75,8 @@ test("CRAFTORIA runner uses only manifest-selected Shorts highlights and remains
   assert.match(runner,/const segments=script\.short_segments\|\|\[\]/);
   assert.match(runner,/renderCraftoriaShort\(source,file,plan\.start\)/);
   assert.match(runner,/plan\.hook/);
-  assert.doesNotMatch(runner,/const starts=\[0,60,120,180\]/);
+  assert.match(runner,/script\.short_segments=media\.shorts/);
+  assert.doesNotMatch(runner,/renderCraftoriaShort\(source,file,starts\[i\]\)/);
 });
 test("CRAFTORIA assembly prefers Gemini editorial highlight windows over default manifest ranges",async()=>{
   const f=await fixture();
