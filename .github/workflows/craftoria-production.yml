@@ -1,0 +1,236 @@
+name: CRAFTORIA original AI production (Kaggle)
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "One coherent workshop project (leave blank for the default hand-plane restoration)"
+        required: false
+        type: string
+        default: "Restoring a vintage wooden hand plane with traditional hand tools"
+      previous_batch_dataset:
+        description: "Optional private Kaggle dataset ref from a previous partial batch, e.g. username/dataset-slug"
+        required: false
+        type: string
+        default: ""
+      run_production:
+        description: "Generate original AI scenes on Kaggle GPU (no YouTube upload)"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: craftoria-kaggle-production
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: inputs.run_production == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+      APP_BASE_URL: https://youtube-auto-agent.vercel.app
+      KERNEL_SLUG: craftoria-production-${{ github.run_id }}
+      DATASET_SLUG: craftoria-production-input-${{ github.run_id }}
+      PREVIOUS_BATCH_DATASET: ${{ inputs.previous_batch_dataset }}
+      TOPIC: ${{ inputs.topic }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate required credentials
+        run: |
+          test -n "$KAGGLE_USERNAME" || { echo "::error::KAGGLE_USERNAME secret is missing"; exit 1; }
+          test -n "$KAGGLE_KEY" || { echo "::error::KAGGLE_KEY secret is missing"; exit 1; }
+          test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET secret is missing"; exit 1; }
+          if [ -n "$PREVIOUS_BATCH_DATASET" ] && ! echo "$PREVIOUS_BATCH_DATASET" | grep -Eq '^[a-zA-Z0-9_-]+/[a-z0-9-]+$'; then
+            echo "::error::previous_batch_dataset must be username/dataset-slug"
+            exit 1
+          fi
+
+      - name: Install Kaggle CLI and FFmpeg
+        run: |
+          python -m pip install --upgrade pip kaggle
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          kaggle --version
+          ffmpeg -version | head -n 1
+
+      - name: Generate secure CRAFTORIA job brief
+        id: brief
+        run: |
+          mkdir -p "$RUNNER_TEMP/craftoria-production-input"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs/promises";
+          const response = await fetch(process.env.APP_BASE_URL + "/api/craftoria/production-brief", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + process.env.AUTOMATION_SECRET,
+              "Content-Type": "application/json",
+              Accept: "application/json"
+            },
+            body: JSON.stringify({ topic: process.env.TOPIC }),
+            signal: AbortSignal.timeout(55000)
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.ok !== true || data.format !== "craftoria-production-input-v1") {
+            throw new Error("CRAFTORIA brief API failed: HTTP " + response.status + " " + (data.error || ""));
+          }
+          if (!Array.isArray(data.script?.ai_scene_prompts) || data.script.ai_scene_prompts.length !== 48) {
+            throw new Error("Brief must contain exactly 48 AI scene prompts");
+          }
+          if (!Array.isArray(data.script?.short_segments) || data.script.short_segments.length !== 4) {
+            throw new Error("Brief must contain four Shorts highlight selections");
+          }
+          if (data.audio?.license !== "CC0" || !data.audio?.download_url || !data.audio?.source_url) {
+            throw new Error("A verified CC0 workshop audio asset is required");
+          }
+          const root = process.env.RUNNER_TEMP + "/craftoria-production-input";
+          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, audio: data.audio }, null, 2));
+          await fs.writeFile(root + "/audio-source.json", JSON.stringify(data.audio, null, 2));
+          console.log("Brief ready:", data.script.title);
+          console.log("Scene prompts:", data.script.ai_scene_prompts.length, "Shorts:", data.script.short_segments.length);
+          console.log("Audio:", data.audio.source_url, data.audio.license, data.audio.duration_seconds, "seconds");
+          NODE
+
+      - name: Download and normalize CC0 workshop recording
+        run: |
+          AUDIO_URL="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/craftoria-production-input/audio-source.json","utf8")).download_url)')"
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 "$AUDIO_URL" -o "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3"
+          ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3" -t 240 -ar 44100 -ac 2 -c:a pcm_s16le "$RUNNER_TEMP/craftoria-production-input/workshop-audio.wav"
+          DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/craftoria-production-input/workshop-audio.wav")"
+          awk -v d="$DURATION" 'BEGIN { if (d < 239 || d > 241) exit 1 }' || { echo "::error::Workshop audio must be 239-241 seconds; got $DURATION"; exit 1; }
+          echo "Verified workshop audio duration: $DURATION seconds"
+
+      - name: Create private Kaggle input dataset
+        working-directory: ${{ runner.temp }}/craftoria-production-input
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const meta = {
+            title: "CRAFTORIA Production Input " + process.env.GITHUB_RUN_ID,
+            id: process.env.KAGGLE_USERNAME + "/" + process.env.DATASET_SLUG,
+            licenses: [{ name: "CC0-1.0" }],
+            isPrivate: true
+          };
+          fs.writeFileSync("dataset-metadata.json", JSON.stringify(meta, null, 2));
+          NODE
+          kaggle datasets create -p . --dir-mode zip
+
+      - name: Prepare private Kaggle GPU kernel
+        run: |
+          mkdir -p "$RUNNER_TEMP/craftoria-kernel"
+          cp kaggle/craftoria-production.ipynb "$RUNNER_TEMP/craftoria-kernel/craftoria-production.ipynb"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const sources = [process.env.KAGGLE_USERNAME + "/" + process.env.DATASET_SLUG];
+          if (process.env.PREVIOUS_BATCH_DATASET) sources.push(process.env.PREVIOUS_BATCH_DATASET);
+          const metadata = {
+            id: process.env.KAGGLE_USERNAME + "/" + process.env.KERNEL_SLUG,
+            title: "CRAFTORIA Original AI Production " + process.env.GITHUB_RUN_ID,
+            code_file: "craftoria-production.ipynb",
+            language: "python",
+            kernel_type: "notebook",
+            is_private: true,
+            enable_gpu: true,
+            enable_internet: true,
+            dataset_sources: sources,
+            competition_sources: [],
+            kernel_sources: [],
+            model_sources: []
+          };
+          fs.writeFileSync(process.env.RUNNER_TEMP + "/craftoria-kernel/kernel-metadata.json", JSON.stringify(metadata, null, 2));
+          NODE
+          cat "$RUNNER_TEMP/craftoria-kernel/kernel-metadata.json"
+
+      - name: Submit original AI production to Kaggle GPU
+        working-directory: ${{ runner.temp }}/craftoria-kernel
+        run: kaggle kernels push -p .
+
+      - name: Wait for Kaggle production kernel
+        shell: bash
+        timeout-minutes: 350
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 350); do
+            set +e
+            status="$(kaggle kernels status "$KAGGLE_USERNAME/$KERNEL_SLUG" 2>&1)"
+            code=$?
+            set -e
+            echo "Kaggle production status ($attempt/350): $status"
+            if [ "$code" -ne 0 ]; then
+              if echo "$status" | grep -Eqi '429|500|502|503|504|temporarily unavailable|timed out|connection reset'; then
+                sleep 60
+                continue
+              fi
+              echo "::error::Kaggle status command failed: $status"
+              exit "$code"
+            fi
+            if echo "$status" | grep -Eqi 'KernelWorkerStatus\.COMPLETE|\bcomplete\b'; then exit 0; fi
+            if echo "$status" | grep -Eqi 'KernelWorkerStatus\.(ERROR|CANCELLED)|\b(error|failed|cancelled)\b'; then
+              echo "::error::Kaggle production kernel failed: $status"
+              exit 1
+            fi
+            sleep 60
+          done
+          echo "::error::Kaggle production exceeded 350 minutes; output is incomplete and must not be published."
+          exit 1
+
+      - name: Download Kaggle production outputs
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/craftoria-production-output"
+          kaggle kernels output "$KAGGLE_USERNAME/$KERNEL_SLUG" -p "$RUNNER_TEMP/craftoria-production-output" || true
+          find "$RUNNER_TEMP/craftoria-production-output" -maxdepth 3 -type f -printf '%p %s bytes\n' | head -100
+
+      - name: Validate complete 48-scene production package
+        if: success()
+        run: |
+          python - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          root = Path(__import__('os').environ['RUNNER_TEMP']) / 'craftoria-production-output'
+          report_path = next(root.rglob('production-report.json'), None)
+          manifest_path = next(root.rglob('manifest.json'), None)
+          archive_path = next(root.rglob('craftoria-production-batch.zip'), None)
+          if not report_path or not manifest_path or not archive_path or archive_path.stat().st_size < 100000:
+              raise SystemExit("Missing production report, manifest or scene archive")
+          report = json.loads(report_path.read_text())
+          manifest = json.loads(manifest_path.read_text())
+          if report.get('ok') is not True or report.get('completed_scenes') != 48 or report.get('missing_scenes'):
+              raise SystemExit("Production report is incomplete: " + json.dumps(report))
+          if len(manifest.get('scenes', [])) != 48:
+              raise SystemExit("Manifest must contain exactly 48 scenes")
+          for item in manifest['scenes']:
+              path = (manifest_path.parent / item['file']).resolve()
+              if not path.is_file() or path.stat().st_size < 10000:
+                  raise SystemExit("Missing/empty AI scene: " + item['file'])
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              if digest != item.get('sha256'):
+                  raise SystemExit("Scene checksum mismatch: " + item['file'])
+          audio = manifest.get('audio', {})
+          audio_path = manifest_path.parent / audio.get('file', '')
+          if not audio_path.is_file() or hashlib.sha256(audio_path.read_bytes()).hexdigest() != audio.get('sha256'):
+              raise SystemExit("Workshop audio missing or checksum mismatch")
+          print("CRAFTORIA production package verified: 48 unique scenes, audio, manifest, checksums.")
+          PY
+
+      - name: Upload production artifact (including partial recovery archive)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: craftoria-production-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/craftoria-production-output/craftoria-production-batch.zip
+            ${{ runner.temp }}/craftoria-production-output/**/craftoria-production-batch.zip
+            ${{ runner.temp }}/craftoria-production-output/**/production-report.json
+            ${{ runner.temp }}/craftoria-production-output/**/manifest.json
+          retention-days: 7
+          if-no-files-found: ignore
