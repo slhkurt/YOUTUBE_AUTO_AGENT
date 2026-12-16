@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import { renderCraftoriaPackage } from "../lib/craftoria-render.js";
+
+test("CRAFTORIA package renderer creates a verified master and four highlight Shorts", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "craftoria-render-test-"));
+  const input = path.join(root, "input"), output = path.join(root, "output"), work = path.join(root, "work");
+  await fs.mkdir(path.join(input, "scenes"), { recursive: true });
+  const scenes = [];
+  for (let i = 0; i < 48; i++) {
+    const file = "scene-" + String(i + 1).padStart(3, "0") + ".mp4";
+    const bytes = Buffer.alloc(12000, i + 1);
+    await fs.writeFile(path.join(input, "scenes", file), bytes);
+    scenes.push({ file: "scenes/" + file, duration_seconds: 5, prompt: "Scene " + (i + 1) + ": realistic woodworking close-up, no face and no text.", sha256: crypto.createHash("sha256").update(bytes).digest("hex") });
+  }
+  await fs.writeFile(path.join(input, "workshop-audio.wav"), Buffer.alloc(12000, 9));
+  const shorts = [0, 60, 120, 180].map((start, i) => ({ start_seconds: start, hook: "Distinct woodworking highlight " + (i + 1) }));
+  const manifest = { schema_version: 1, scenes, shorts, audio: { file: "workshop-audio.wav", license: "CC0", source_url: "https://example.org/audio", attribution: "Original workshop sounds released under CC0." } };
+  const prompts = scenes.map(scene => scene.prompt);
+  await fs.writeFile(path.join(input, "manifest.json"), JSON.stringify(manifest));
+  await fs.writeFile(path.join(input, "craftoria_job.json"), JSON.stringify({ title: "Restoring a hand plane", description: "Original workshop restoration.", tags: ["woodworking"], ai_scene_prompts: prompts, short_segments: shorts }));
+  const commands = [];
+  try {
+    const result = await renderCraftoriaPackage({
+      manifestPath: path.join(input, "manifest.json"), outputDir: output, workDir: work,
+      run: async (_command, args) => { commands.push(args); await fs.writeFile(args.at(-1), Buffer.alloc(12000, commands.length)); },
+      probe: async file => file.endsWith("workshop-audio.wav")
+        ? { hasVideo: false, hasAudio: true, duration: 240, width: 0, height: 0, aspectRatio: 0 }
+        : { hasVideo: true, hasAudio: !file.includes("scene-"), duration: file.includes("short-") ? 60 : file.includes("master") ? 240 : 5, width: 720, height: 1280, aspectRatio: 9 / 16 }
+    });
+    assert.equal(result.ai_scene_count, 48);
+    assert.equal(result.shorts.length, 4);
+    assert.deepEqual(result.shorts.map(item => item.start), [0, 60, 120, 180]);
+    assert.equal(commands.length, 53);
+    for (const file of ["craftoria-master.mp4", "craftoria-short-1.mp4", "craftoria-short-2.mp4", "craftoria-short-3.mp4", "craftoria-short-4.mp4", "craftoria-production.json", "manifest.json", "craftoria_job.json"]) {
+      assert.ok((await fs.stat(path.join(output, file))).size > 0, file + " should exist");
+    }
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
