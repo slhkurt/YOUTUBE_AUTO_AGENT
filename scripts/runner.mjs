@@ -425,7 +425,7 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
  const segments=script.short_segments||[];if(segments.length!==4)throw new Error("Shorts için AI tarafından seçilmiş dört ayrı bölüm bulunamadı");const starts=segments.map(item=>Number(item.start));if(starts.some((start,i)=>!Number.isInteger(start)||start<0||start>180||segments[i].duration!==60)||new Set(starts).size!==4)throw new Error("AI Shorts bölüm zamanları geçersiz");const ids=[...resumeShortVideoIds];if(ids.length>4)throw new Error("Devam ettirilecek Shorts kimliği sayısı dört videoyu aşıyor");
  try{
   for(let i=ids.length;i<4;i++){
-   const item=items[i],plan=plans[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");await renderCraftoriaShort(source,file,plan.start_seconds);
+   const item=items[i],plan=segments[i],file=path.join(work,"craftoria-short-"+(i+1)+".mp4");await renderCraftoriaShort(source,file,plan.start);
    const relatedLongUrl=job.source_long_video_id?"https://www.youtube.com/watch?v="+encodeURIComponent(job.source_long_video_id):"";
    const shortDescription=[item.description||"",plan.hook,relatedLongUrl?"Watch the full workshop video: "+relatedLongUrl:"","Workshop sound attribution: "+(script.audio_attribution||"See the related main video.")].filter(Boolean).join("\n\n");
    const payload={...script,title:item.title,description:shortDescription,short_title:item.title,short_description:shortDescription,tags:item.tags||script.tags||[]};
