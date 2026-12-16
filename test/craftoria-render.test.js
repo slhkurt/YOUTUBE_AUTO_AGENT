@@ -43,3 +43,12 @@ test("CRAFTORIA package renderer creates a verified master and four highlight Sh
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("CRAFTORIA production workflow renders and retains a validated master plus four Shorts",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(workflow,/assemble-craftoria-package\.mjs/);
+  assert.match(workflow,/craftoria-ready-media-/);
+  assert.match(workflow,/craftoria-short-4\.mp4/);
+  assert.match(workflow,/craftoria-production\.json/);
+  assert.match(workflow,/if: success\(\)/);
+});
