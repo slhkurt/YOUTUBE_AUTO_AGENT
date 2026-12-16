@@ -55,6 +55,7 @@ test("CRAFTORIA production workflow renders and retains a validated master plus 
   assert.match(workflow,/craftoria-short-4\.mp4/);
   assert.match(workflow,/craftoria-production\.json/);
   assert.match(workflow,/if: success\(\)/);
+  assert.match(workflow,/overwrite: true/);
 });
 
 test("CRAFTORIA API and cloud worker share explicit readiness and package handoff gates",()=>{
