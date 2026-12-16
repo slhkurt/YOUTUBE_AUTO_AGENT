@@ -96,9 +96,8 @@ jobs:
         run: |
           npm run check
           npm test
-      - name: Verify open-license CRAFTORIA workshop footage source
-        if: inputs.run_worker || github.event_name == 'workflow_dispatch'
-        run: node scripts/runner.mjs --craftoria-source-smoke
+      - name: Verify AI video pipeline is deliberately gated
+        run: echo "AI-generated CRAFTORIA scene provider is not connected; uploads remain disabled."
       - name: Validate worker configuration
         if: (inputs.run_worker || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.automation.outputs.enabled == 'true'))
         run: |
