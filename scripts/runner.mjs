@@ -390,7 +390,8 @@ async function runCraftoriaJob({youtube,job,script,contentType,resumeLongVideoId
  let source=process.env.CRAFTORIA_SOURCE_VIDEO_PATH||"";
  const assemble=async destination=>{
   if(!manifestPath)throw new Error("CRAFTORIA özgün AI sahne manifesti bulunamadı. Kaggle üretim paketi bağlanmadan video oluşturulmayacak.");
-  return await assembleCraftoriaMaster({manifestPath,destination,run,probe:probeCraftVideo,workDir:work,shortsPlan:script.short_segments});
+  if(!Array.isArray(script.ai_scene_prompts)||script.ai_scene_prompts.length!==48)throw new Error("CRAFTORIA için 48 doğrulanmış Gemini AI sahne promptu gerekli.");
+  return await assembleCraftoriaMaster({manifestPath,destination,run,probe:probeCraftVideo,workDir:work,shortsPlan:script.short_segments,scenePrompts:script.ai_scene_prompts});
  };
  if(contentType==="long"){
   const media=await assemble(master);
