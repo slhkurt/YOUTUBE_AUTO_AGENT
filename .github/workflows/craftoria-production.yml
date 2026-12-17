@@ -1,5 +1,5 @@
 name: CRAFTORIA original AI production (Kaggle)
-# Provider retry and optimized 17-frame validation run
+# CRAFTORIA visual-quality and checkpoint-resume validation
 
 on:
   push:
