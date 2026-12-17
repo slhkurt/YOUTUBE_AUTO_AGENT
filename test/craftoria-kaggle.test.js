@@ -39,6 +39,9 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
   assert.match(source,/END_SCENE = int\(job\.get\('scene_end', 48\)\)/);
   assert.match(source,/pipe\.enable_model_cpu_offload\(\)/);
   assert.match(source,/pipe\.vae\.enable_tiling\(\)/);
+  assert.match(source,/num_frames=17/);
+  assert.match(source,/num_inference_steps=8/);
+  assert.match(source,/height=576, width=320/);
   assert.match(source,/torch\.backends\.cuda\.matmul\.allow_tf32 = True/);
   assert.match(source,/youtube/i);
 });
