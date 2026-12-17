@@ -28,3 +28,18 @@ test("missed slots move forward and remain in chronological order", () => {
   ]);
   assert.ok(Date.parse(schedule.long) > Date.parse("2026-12-09T14:30:00.000Z"));
 });
+
+test("missed 19:00 long-form slot moves to the next day at 19:00, never to 23:00", () => {
+  const schedule = buildTurkeySchedule("2026-12-09", new Date("2026-12-09T18:30:00.000Z"));
+  assert.equal(schedule.long, "2026-12-10T16:00:00.000Z");
+});
+
+test("late Shorts cycle moves to the next available day", () => {
+  const schedule = buildTurkeySchedule("2026-12-09", new Date("2026-12-09T18:30:00.000Z"));
+  assert.deepEqual(schedule.shorts, [
+    "2026-12-10T09:00:00.000Z",
+    "2026-12-10T12:00:00.000Z",
+    "2026-12-10T15:00:00.000Z",
+    "2026-12-10T18:00:00.000Z"
+  ]);
+});
