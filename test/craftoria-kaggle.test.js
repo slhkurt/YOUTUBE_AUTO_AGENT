@@ -144,6 +144,7 @@ test("CRAFTORIA production notebook preserves dependency and runtime tracebacks 
   assert.ok(source.includes("PIP INSTALL FAILURE"));
   assert.ok(source.includes("traceback.format_exc()"));
   assert.ok(source.includes("CUDA available"));
+  assert.ok(source.includes("hasattr(pipe.vae, 'enable_tiling')"), "Wan VAE tiling must be guarded for unsupported model implementations");
   assert.ok(workflow.includes("Preserve Kaggle diagnostics on success or failure"));
   assert.ok(workflow.includes("craftoria-production-output/*.log"));
   assert.ok(workflow.includes("tail -n 500"));
