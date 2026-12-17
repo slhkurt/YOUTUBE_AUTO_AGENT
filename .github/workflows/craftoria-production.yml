@@ -36,6 +36,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: craftoria-kaggle-production
@@ -51,6 +52,7 @@ jobs:
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
+      GITHUB_TOKEN: ${{ github.token }}
       KERNEL_SLUG: craftoria-original-ai-production-${{ github.run_id }}-${{ github.run_attempt }}
       DATASET_SLUG: craftoria-production-input-${{ github.run_id }}-${{ github.run_attempt }}
       PREVIOUS_BATCH_DATASET: ${{ inputs.previous_batch_dataset }}
@@ -86,6 +88,7 @@ jobs:
 
       - name: Generate secure CRAFTORIA job brief
         id: brief
+        if: env.PREVIOUS_BATCH_DATASET == ''
         run: |
           mkdir -p "$RUNNER_TEMP/craftoria-production-input"
           node --input-type=module <<'NODE'
@@ -129,7 +132,65 @@ jobs:
           console.log("Audio:", data.audio.source_url, data.audio.license, data.audio.duration_seconds, "seconds");
           NODE
 
+      - name: Discover latest private checkpoint automatically
+        if: env.PREVIOUS_BATCH_DATASET == ''
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFile } from "node:fs/promises";
+          import { spawnSync } from "node:child_process";
+          const endpoint = "https://api.github.com/repos/" + process.env.GITHUB_REPOSITORY + "/actions/workflows/craftoria-production.yml/runs?per_page=20&status=completed";
+          const response = await fetch(endpoint, {
+            headers: {
+              Authorization: "Bearer " + process.env.GITHUB_TOKEN,
+              Accept: "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28"
+            },
+            signal: AbortSignal.timeout(15000)
+          });
+          if (!response.ok) throw new Error("Could not inspect prior CRAFTORIA runs: HTTP " + response.status);
+          const runs = (await response.json()).workflow_runs || [];
+          let selected = "";
+          for (const run of runs) {
+            if (String(run.id) === process.env.GITHUB_RUN_ID) continue;
+            const ref = process.env.KAGGLE_USERNAME + "/craftoria-production-output-" + run.id + "-" + (run.run_attempt || 1);
+            const result = spawnSync("kaggle", ["datasets", "files", ref], { encoding: "utf8", timeout: 25000 });
+            const output = String(result.stdout || "") + "\\n" + String(result.stderr || "");
+            if (result.status === 0 && output.includes("craftoria-production-batch.zip")) {
+              selected = ref;
+              break;
+            }
+          }
+          if (selected) {
+            await appendFile(process.env.GITHUB_ENV, "PREVIOUS_BATCH_DATASET=" + selected + "\\n");
+            console.log("Automatically selected private CRAFTORIA checkpoint:", selected);
+          } else {
+            console.log("No prior private CRAFTORIA checkpoint found; starting a new brief.");
+          }
+          NODE
+
+      - name: Write CRAFTORIA resume control
+        if: env.PREVIOUS_BATCH_DATASET != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/craftoria-production-input"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const sceneStart = Number(process.env.CRAFTORIA_SCENE_START || 0);
+          const sceneEnd = Number(process.env.CRAFTORIA_SCENE_END || 48);
+          if (!Number.isInteger(sceneStart) || !Number.isInteger(sceneEnd) || sceneStart < 0 || sceneEnd > 48 || sceneStart >= sceneEnd) {
+            throw new Error("Scene batch must satisfy 0 <= scene_start < scene_end <= 48");
+          }
+          const control = {
+            scene_start: sceneStart,
+            scene_end: sceneEnd,
+            package_run_id: process.env.GITHUB_RUN_ID,
+            package_run_attempt: process.env.GITHUB_RUN_ATTEMPT
+          };
+          fs.writeFileSync(process.env.RUNNER_TEMP + "/craftoria-production-input/craftoria_job.json", JSON.stringify(control, null, 2));
+          console.log("Checkpoint resume controls ready:", JSON.stringify(control));
+          NODE
+
       - name: Download and normalize CC0 workshop recording
+        if: env.PREVIOUS_BATCH_DATASET == ''
         run: |
           AUDIO_URL="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/craftoria-production-input/audio-source.json","utf8")).download_url)')"
           curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 "$AUDIO_URL" -o "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3"
@@ -166,9 +227,10 @@ jobs:
             set -e
             if [ "$CODE" -eq 0 ]; then
               echo "$FILES"
-              if echo "$FILES" | grep -q 'craftoria_job.json' && echo "$FILES" | grep -q 'workshop-audio.wav'; then
-                READY=true
-                break
+              if [ -n "$PREVIOUS_BATCH_DATASET" ]; then
+                if echo "$FILES" | grep -q 'craftoria_job.json'; then READY=true; break; fi
+              else
+                if echo "$FILES" | grep -q 'craftoria_job.json' && echo "$FILES" | grep -q 'workshop-audio.wav'; then READY=true; break; fi
               fi
               echo "Dataset is visible but required files are not indexed yet ($attempt/60)."
             else
