@@ -1,5 +1,5 @@
 name: CRAFTORIA original AI production (Kaggle)
-# CRAFTORIA 33-frame smoke run using Gemini timeout fallback and checkpoint recovery
+# CRAFTORIA single-scene GPU smoke validation, then automatic full 48-scene continuation
 
 on:
   workflow_run:
