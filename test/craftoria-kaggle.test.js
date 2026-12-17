@@ -160,3 +160,13 @@ test("CRAFTORIA production notebook preserves dependency and runtime tracebacks 
   assert.ok(workflow.includes("craftoria-production-output/*.log"));
   assert.ok(workflow.includes("tail -n 500"));
 });
+
+test("CRAFTORIA brief uses supported Gemini 3.x models and retries retired-model responses",()=>{
+  const api=fs.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
+  assert.match(api,/gemini-3\.5-flash-lite/);
+  assert.match(api,/gemini-3\.5-flash/);
+  assert.match(api,/gemini-3\.8-flash/);
+  assert.match(api,/no longer available to new users/);
+  assert.match(api,/Gemini model attempt/);
+  assert.doesNotMatch(api,/gemini-2\.5-flash(?:-lite)?/);
+});
