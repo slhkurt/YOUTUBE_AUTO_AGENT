@@ -2,10 +2,9 @@ name: CRAFTORIA original AI production (Kaggle)
 # CRAFTORIA 33-frame smoke run using Gemini timeout fallback and checkpoint recovery
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/craftoria-production.yml
+  workflow_run:
+    workflows: ["CRAFTORIA original AI production (Kaggle)"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       topic:
@@ -44,7 +43,9 @@ concurrency:
 
 jobs:
   generate:
-    if: github.event_name == 'push' || inputs.run_production == true
+    # A successful one-scene push smoke test automatically queues the full 48-scene run.
+    # Full runs use workflow_run as their event and therefore cannot recursively queue another full run.
+    if: (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && !contains(github.event.workflow_run.head_commit.message, '[craftoria-full]')) || (github.event_name == 'workflow_dispatch' && inputs.run_production == true)
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
