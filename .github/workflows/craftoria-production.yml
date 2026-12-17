@@ -413,7 +413,7 @@ jobs:
           cd "$RUNNER_TEMP/craftoria-recovery-dataset"
           kaggle datasets create -p . --dir-mode zip
           echo "### Private Kaggle production dataset" >> "$GITHUB_STEP_SUMMARY"
-          echo "Dataset ref: `$KAGGLE_USERNAME/craftoria-production-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Dataset ref: $KAGGLE_USERNAME/craftoria-production-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
           echo "Pass this ref as previous_batch_dataset on a later run to restore generated scenes." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload production artifact (including partial recovery archive)
