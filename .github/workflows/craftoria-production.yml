@@ -1,5 +1,5 @@
 name: CRAFTORIA original AI production (Kaggle)
-# CRAFTORIA 33-frame visual-quality smoke and checkpoint-resume validation
+# CRAFTORIA 33-frame smoke run using Gemini timeout fallback and checkpoint recovery
 
 on:
   push:
