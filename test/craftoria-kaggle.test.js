@@ -40,7 +40,12 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
   assert.match(source,/pipe\.enable_model_cpu_offload\(\)/);
   assert.match(source,/pipe\.vae\.enable_tiling\(\)/);
   assert.match(source,/num_frames=17/);
-  assert.match(source,/num_inference_steps=8/);
+  assert.match(source,/num_inference_steps=12/);
+  assert.match(source,/Bright, evenly lit professional woodworking workshop/);
+  assert.match(source,/signalstats,metadata=print/);
+  assert.match(source,/mean luma must be between 40 and 220/);
+  assert.match(source,/Resuming the original CRAFTORIA prompt pack/);
+  assert.match(source,/previous_audio_sha/);
   assert.match(source,/height=576, width=320/);
   assert.match(source,/torch\.backends\.cuda\.matmul\.allow_tf32 = True/);
   assert.match(source,/youtube/i);
