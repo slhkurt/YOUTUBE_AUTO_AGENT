@@ -194,8 +194,8 @@ Requirements:
 No unsupported claims, no copyrighted text, no celebrity names. Return JSON only. Before returning, verify the title has exactly one | separator, the description contains both required section labels and exactly six hashtags, and all metadata is valid.`;
  const configuredModel=String(process.env.GEMINI_MODEL||"").trim();
  const preferredModel=/^gemini-3\./i.test(configuredModel)?configuredModel:"gemini-3.5-flash-lite";
- const modelList=[...new Set([preferredModel,"gemini-3.1-flash-lite","gemini-3.8-flash"])];
- const generationDeadline=Date.now()+40000;
+ const modelList=[...new Set([preferredModel,"gemini-3.1-flash-lite","gemini-3.8-flash","gemini-2.5-flash","gemini-2.5-flash-lite"])];
+ const generationDeadline=Date.now()+55000;
  let lastError="";
  for(const model of modelList){
   const remainingMs=generationDeadline-Date.now();
@@ -208,6 +208,7 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
     lastError=String(payload.error?.message||"Gemini HTTP "+response.status);
     const retryable=[404,408,425,429,500,502,503,504].includes(response.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);
     if(!retryable)break;
+    if(Date.now()+1500<generationDeadline)await new Promise(resolve=>setTimeout(resolve,1500));
     continue;
    }
    const parsed=parseGeminiJson(payload.candidates?.[0]?.content?.parts?.map(part=>part.text||"").join("")||"");
