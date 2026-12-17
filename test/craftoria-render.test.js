@@ -16,7 +16,7 @@ test("CRAFTORIA package renderer creates a verified master and four highlight Sh
     const file = "scene-" + String(i + 1).padStart(3, "0") + ".mp4";
     const bytes = Buffer.alloc(12000, i + 1);
     await fs.writeFile(path.join(input, "scenes", file), bytes);
-    scenes.push({ file: "scenes/" + file, duration_seconds: 5, prompt: "Scene " + (i + 1) + ": realistic woodworking close-up, no face and no text.", sha256: crypto.createHash("sha256").update(bytes).digest("hex") });
+    scenes.push({ file: "scenes/" + file, duration_seconds: 1.0625, prompt: "Scene " + (i + 1) + ": realistic woodworking close-up, no face and no text.", sha256: crypto.createHash("sha256").update(bytes).digest("hex") });
   }
   await fs.writeFile(path.join(input, "workshop-audio.wav"), Buffer.alloc(12000, 9));
   const shorts = [0, 60, 120, 180].map((start, i) => ({ start_seconds: start, hook: "Distinct woodworking highlight " + (i + 1) }));
@@ -31,7 +31,7 @@ test("CRAFTORIA package renderer creates a verified master and four highlight Sh
       run: async (_command, args) => { commands.push(args); await fs.writeFile(args.at(-1), Buffer.alloc(12000, commands.length)); },
       probe: async file => file.endsWith("workshop-audio.wav")
         ? { hasVideo: false, hasAudio: true, duration: 240, width: 0, height: 0, aspectRatio: 0 }
-        : { hasVideo: true, hasAudio: !file.includes("scene-"), duration: file.includes("short-") ? 60 : file.includes("master") ? 240 : 5, width: 720, height: 1280, aspectRatio: 9 / 16 }
+        : { hasVideo: true, hasAudio: !file.includes("scene-"), duration: file.includes("short-") ? 60 : file.includes("master") ? 240 : 1.0625, width: 720, height: 1280, aspectRatio: 9 / 16 }
     });
     assert.equal(result.ai_scene_count, 48);
     assert.equal(result.package_run_id, "123456789");
