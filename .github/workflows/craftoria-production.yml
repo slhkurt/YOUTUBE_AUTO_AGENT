@@ -154,14 +154,14 @@ jobs:
             if (String(run.id) === process.env.GITHUB_RUN_ID) continue;
             const ref = process.env.KAGGLE_USERNAME + "/craftoria-production-output-" + run.id + "-" + (run.run_attempt || 1);
             const result = spawnSync("kaggle", ["datasets", "files", ref], { encoding: "utf8", timeout: 25000 });
-            const output = String(result.stdout || "") + "\\n" + String(result.stderr || "");
+            const output = String(result.stdout || "") + "\n" + String(result.stderr || "");
             if (result.status === 0 && output.includes("craftoria-production-batch.zip")) {
               selected = ref;
               break;
             }
           }
           if (selected) {
-            await appendFile(process.env.GITHUB_ENV, "PREVIOUS_BATCH_DATASET=" + selected + "\\n");
+            await appendFile(process.env.GITHUB_ENV, "PREVIOUS_BATCH_DATASET=" + selected + "\n");
             console.log("Automatically selected private CRAFTORIA checkpoint:", selected);
           } else {
             console.log("No prior private CRAFTORIA checkpoint found; starting a new brief.");
