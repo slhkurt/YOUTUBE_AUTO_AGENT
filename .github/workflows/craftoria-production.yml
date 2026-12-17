@@ -1,4 +1,5 @@
 name: CRAFTORIA original AI production (Kaggle)
+# Provider retry and optimized 17-frame validation run
 
 on:
   push:
