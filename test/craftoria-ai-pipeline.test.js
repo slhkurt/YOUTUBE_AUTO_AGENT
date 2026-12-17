@@ -6,10 +6,10 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { validateCraftoriaManifest, assembleCraftoriaMaster } from "../lib/craftoria-ai-pipeline.js";
 
-async function fixture({lastDuration=5,license="CC0",sha256}={}) {
+async function fixture({lastDuration=1.0625,license="CC0",sha256}={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"craftoria-ai-test-"));
   const scenes=[];
-  for(let i=0;i<48;i++){const file="scene-"+String(i+1).padStart(2,"0")+".mp4";const bytes=Buffer.alloc(12000,i+1);await fs.writeFile(path.join(dir,file),bytes);scenes.push({file,duration_seconds:i===47?lastDuration:5,prompt:"Scene "+(i+1)+": original AI woodworking close-up, realistic hands sanding walnut with a hand tool from a distinct chronological angle, no face and no text.",sha256:i===0&&sha256?sha256:crypto.createHash("sha256").update(bytes).digest("hex")});}
+  for(let i=0;i<48;i++){const file="scene-"+String(i+1).padStart(2,"0")+".mp4";const bytes=Buffer.alloc(12000,i+1);await fs.writeFile(path.join(dir,file),bytes);scenes.push({file,duration_seconds:i===47?lastDuration:1.0625,prompt:"Scene "+(i+1)+": original AI woodworking close-up, realistic hands sanding walnut with a hand tool from a distinct chronological angle, no face and no text.",sha256:i===0&&sha256?sha256:crypto.createHash("sha256").update(bytes).digest("hex")});}
   await fs.writeFile(path.join(dir,"workshop.wav"),Buffer.alloc(12000,3));
   const manifest={schema_version:1,project:"CRAFTORIA",format:"9:16",target_duration_seconds:240,scenes,shorts:[{start_seconds:0,hook:"Close-up wood shaping detail"},{start_seconds:60,hook:"Precision toolwork in progress"},{start_seconds:120,hook:"Fine sanding texture reveal"},{start_seconds:180,hook:"Final workshop finish reveal"}],audio:{file:"workshop.wav",license,source_url:"https://archive.org/details/example-sound",attribution:"Workshop recording by Example Creator, CC0."}};
   const manifestPath=path.join(dir,"manifest.json");await fs.writeFile(manifestPath,JSON.stringify(manifest));
@@ -17,12 +17,12 @@ async function fixture({lastDuration=5,license="CC0",sha256}={}) {
 }
 test("CRAFTORIA manifest accepts valid 240-second original AI scene pack and commercial-use sound",async()=>{
   const f=await fixture();
-  try{const result=await validateCraftoriaManifest(f.manifestPath);assert.equal(result.scenes.length,48);assert.equal(result.totalDuration,240);assert.equal(result.audio.license,"CC0");assert.match(result.scenes[0].sha256,/^[a-f0-9]{64}$/);}
+  try{const result=await validateCraftoriaManifest(f.manifestPath);assert.equal(result.scenes.length,48);assert.equal(result.totalDuration,51);assert.equal(result.audio.license,"CC0");assert.match(result.scenes[0].sha256,/^[a-f0-9]{64}$/);}
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
 test("CRAFTORIA manifest rejects wrong total duration",async()=>{
-  const f=await fixture({lastDuration:4});
-  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/toplam süresi/);}
+  const f=await fixture({lastDuration:1.3});
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/kaynak toplamı/);}
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
 test("CRAFTORIA manifest rejects non-commercial sound licenses",async()=>{
@@ -43,7 +43,7 @@ test("CRAFTORIA manifest rejects tampered scene checksums",async()=>{
 test("CRAFTORIA assembler normalizes each AI scene and mixes attributed workshop sound",async()=>{
   const f=await fixture();const commands=[];
   try{
-    const result=await assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async(cmd,args)=>{commands.push({cmd,args});},probe:async(file)=>({hasVideo:!file.endsWith("workshop.wav"),hasAudio:!file.includes("scene-"),duration:file.endsWith("workshop.wav")?240:file.includes("scene-")?5:240,width:720,height:1280,aspectRatio:9/16})});
+    const result=await assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async(cmd,args)=>{commands.push({cmd,args});},probe:async(file)=>({hasVideo:!file.endsWith("workshop.wav"),hasAudio:!file.includes("scene-"),duration:file.endsWith("workshop.wav")?240:file.includes("scene-")?1.0625:240,width:720,height:1280,aspectRatio:9/16})});
     assert.equal(result.sceneCount,48);assert.equal(result.audioLicense,"CC0");assert.equal(commands.length,49);
     assert.ok(commands[0].args.includes("scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p"));
     assert.ok(commands[48].args.some(arg=>String(arg).includes("workshop.wav")));
