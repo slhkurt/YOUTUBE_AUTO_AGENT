@@ -46,6 +46,9 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
   assert.match(source,/mean luma must be between 40 and 220/);
   assert.match(source,/Resuming the original CRAFTORIA prompt pack/);
   assert.match(source,/previous_audio_sha/);
+  assert.match(source,/def mean_luminance\(video_path\)/);
+  assert.match(source,/Discarding previously checkpointed scene that fails exposure quality gate/);
+  assert.match(source,/\-loglevel', 'info'/);
   assert.match(source,/height=576, width=320/);
   assert.match(source,/torch\.backends\.cuda\.matmul\.allow_tf32 = True/);
   assert.match(source,/youtube/i);
