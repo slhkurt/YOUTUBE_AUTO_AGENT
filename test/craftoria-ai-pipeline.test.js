@@ -22,7 +22,7 @@ test("CRAFTORIA manifest accepts valid 240-second original AI scene pack and com
 });
 test("CRAFTORIA manifest rejects wrong total duration",async()=>{
   const f=await fixture({lastDuration:1.3});
-  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/kaynak toplamı/);}
+  try{await assert.rejects(()=>validateCraftoriaManifest(f.manifestPath),/yaklaşık 1,06 saniye/);}
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
 test("CRAFTORIA manifest rejects non-commercial sound licenses",async()=>{
@@ -45,7 +45,7 @@ test("CRAFTORIA assembler normalizes each AI scene and mixes attributed workshop
   try{
     const result=await assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,run:async(cmd,args)=>{commands.push({cmd,args});},probe:async(file)=>({hasVideo:!file.endsWith("workshop.wav"),hasAudio:!file.includes("scene-"),duration:file.endsWith("workshop.wav")?240:file.includes("scene-")?1.0625:240,width:720,height:1280,aspectRatio:9/16})});
     assert.equal(result.sceneCount,48);assert.equal(result.audioLicense,"CC0");assert.equal(commands.length,49);
-    assert.ok(commands[0].args.includes("scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p"));
+    assert.ok(commands[0].args.some(arg => String(arg).includes("minterpolate=fps=30")));
     assert.ok(commands[48].args.some(arg=>String(arg).includes("workshop.wav")));
   }finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
@@ -82,7 +82,7 @@ test("CRAFTORIA runner uploads only the run-matched, checksum-verified media pac
 test("CRAFTORIA assembly prefers Gemini editorial highlight windows over default manifest ranges",async()=>{
   const f=await fixture();
   const selected=[{start_seconds:15,hook:"Detailed first shaping cut"},{start_seconds:70,hook:"Precise joinery close-up"},{start_seconds:130,hook:"Sanding transformation detail"},{start_seconds:180,hook:"Finished walnut surface reveal"}];
-  try{const result=await assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,shortsPlan:selected,run:async()=>{},probe:async(file)=>({hasVideo:!file.endsWith("workshop.wav"),hasAudio:!file.includes("scene-"),duration:file.endsWith("workshop.wav")?240:file.includes("scene-")?5:240,width:720,height:1280,aspectRatio:9/16})});assert.deepEqual(result.shorts.map(x=>x.start),[15,70,130,180]);}
+  try{const result=await assembleCraftoriaMaster({manifestPath:f.manifestPath,destination:path.join(f.dir,"master.mp4"),workDir:f.dir,shortsPlan:selected,run:async()=>{},probe:async(file)=>({hasVideo:!file.endsWith("workshop.wav"),hasAudio:!file.includes("scene-"),duration:file.endsWith("workshop.wav")?240:file.includes("scene-")?1.0625:240,width:720,height:1280,aspectRatio:9/16})});assert.deepEqual(result.shorts.map(x=>x.start),[15,70,130,180]);}
   finally{await fs.rm(f.dir,{recursive:true,force:true});}
 });
 test("CRAFTORIA Gemini brief requests four AI-selected Shorts highlight windows",async()=>{
