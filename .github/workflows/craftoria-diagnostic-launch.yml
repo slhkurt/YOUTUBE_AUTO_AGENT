@@ -1,0 +1,39 @@
+name: CRAFTORIA one-scene compatibility diagnostic
+
+on:
+  push:
+    paths:
+      - ".github/workflows/craftoria-diagnostic-launch.yml"
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch one-scene GPU compatibility test
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl --fail-with-body -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/slhkurt/YOUTUBE_AUTO_AGENT/actions/workflows/craftoria-production.yml/dispatches \
+            -d '{"ref":"main","inputs":{"topic":"Restoring a vintage wooden hand plane with traditional hand tools","scene_start":"0","scene_end":"1","run_production":"true"}}'
+          echo "One-scene diagnostic dispatched."
+      - name: Remove one-time launcher
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHA="$(curl --fail-with-body -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/slhkurt/YOUTUBE_AUTO_AGENT/contents/.github/workflows/craftoria-diagnostic-launch.yml | python -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+          curl --fail-with-body -X DELETE \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/slhkurt/YOUTUBE_AUTO_AGENT/contents/.github/workflows/craftoria-diagnostic-launch.yml \
+            -d "$(python -c 'import json,os; print(json.dumps({"message":"Remove one-time CRAFTORIA diagnostic launcher","sha":os.environ["SHA"],"branch":"main"}))')" \
+            --output /dev/null
