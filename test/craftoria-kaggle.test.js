@@ -170,3 +170,12 @@ test("CRAFTORIA brief uses supported Gemini 3.x models and retries retired-model
   assert.match(api,/Gemini model attempt/);
   assert.doesNotMatch(api,/gemini-2\.5-flash(?:-lite)?/);
 });
+
+test("CRAFTORIA brief has a validated deterministic fallback when Gemini is unavailable",()=>{
+ const api=fs.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
+ assert.match(api,/function buildFallbackCraftoriaBrief\(topic\)/);
+ assert.match(api,/generationDeadline=Date\.now\(\)\+22000/);
+ assert.match(api,/AbortSignal\.timeout\(Math\.min\(9000,remainingMs\)\)/);
+ assert.match(api,/Gemini brief unavailable; using deterministic validated CRAFTORIA fallback/);
+ assert.match(api,/fallbackIssues=validateYoutubeMetadata\(fallback/);
+});
