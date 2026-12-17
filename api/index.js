@@ -194,7 +194,7 @@ Requirements:
 No unsupported claims, no copyrighted text, no celebrity names. Return JSON only. Before returning, verify the title has exactly one | separator, the description contains both required section labels and exactly six hashtags, and all metadata is valid.`;
  const configuredModel=String(process.env.GEMINI_MODEL||"").trim();
  const preferredModel=/^gemini-3\./i.test(configuredModel)?configuredModel:"gemini-3.5-flash-lite";
- const modelList=[...new Set([preferredModel,"gemini-3.1-flash-lite","gemini-3.8-flash","gemini-2.5-flash","gemini-2.5-flash-lite"])];
+ const modelList=[...new Set([preferredModel,"gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash","gemini-3.1-flash-lite"])];
  const generationDeadline=Date.now()+55000;
  let lastError="";
  for(const model of modelList){
@@ -202,11 +202,13 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
   if(remainingMs<1500)break;
   try{
    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
-   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:8192}}),signal:AbortSignal.timeout(Math.min(14000,remainingMs))});
+   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:8192}}),signal:AbortSignal.timeout(Math.min(30000,remainingMs))});
    const payload=await response.json().catch(()=>({}));
    if(!response.ok){
     lastError=String(payload.error?.message||"Gemini HTTP "+response.status);
-    const retryable=[404,408,425,429,500,502,503,504].includes(response.status)||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);
+    const modelUnavailable=/model .*?(not found|no longer available|not available|retired|deprecated)|no longer available to new users|update your code to use models\//i.test(lastError);
+    const retryable=[404,408,425,429,500,502,503,504].includes(response.status)||modelUnavailable||/high demand|overloaded|temporarily unavailable|resource exhausted|rate limit/i.test(lastError);
+    console.warn("Gemini model attempt:",model,"HTTP",response.status,lastError.slice(0,180));
     if(!retryable)break;
     if(Date.now()+1500<generationDeadline)await new Promise(resolve=>setTimeout(resolve,1500));
     continue;
