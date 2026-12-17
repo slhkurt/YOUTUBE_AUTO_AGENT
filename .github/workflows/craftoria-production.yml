@@ -1,10 +1,11 @@
 name: CRAFTORIA original AI production (Kaggle)
-# CRAFTORIA single-scene GPU smoke validation, then automatic full 48-scene continuation
+# CRAFTORIA full 48-scene AI production; resumable partial batches remain available
 
 on:
-  workflow_run:
-    workflows: ["CRAFTORIA original AI production (Kaggle)"]
-    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/craftoria-production.yml
   workflow_dispatch:
     inputs:
       topic:
@@ -43,9 +44,8 @@ concurrency:
 
 jobs:
   generate:
-    # A successful one-scene push smoke test automatically queues the full 48-scene run.
-    # Full runs use workflow_run as their event and therefore cannot recursively queue another full run.
-    if: (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && !contains(github.event.workflow_run.head_commit.message, '[craftoria-full]')) || (github.event_name == 'workflow_dispatch' && inputs.run_production == true)
+    # Explicit [craftoria-full] commits run all 48 scenes; manual dispatch remains available for resumable batches.
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-full]')) || (github.event_name == 'workflow_dispatch' && inputs.run_production == true)
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
