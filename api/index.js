@@ -173,6 +173,77 @@ When narration language is Turkish, proofread every spoken narration scene for s
  throw new Error(lastMetadataIssues.length?"SEO metadata kalite kontrolü başarısız: "+lastMetadataIssues.join("; "):lastJsonError?"Gemini JSON çıktısı çözümlenemedi: "+lastJsonError:"Gemini modelleri şu anda kullanılamıyor; sonraki denemede tekrar çalıştırın");
 }
 
+function buildFallbackCraftoriaBrief(topic) {
+ const project=String(topic||"A satisfying workshop restoration").replace(/[\\r\\n]+/g," ").trim().slice(0,120);
+ const actions=[
+  "A slow establishing view of the single worn workpiece on the same wooden workbench.",
+  "Gloved hands rotate the workpiece to inspect its worn surfaces closely.",
+  "A close-up reveals dust and surface wear under bright natural window light.",
+  "The hands place the same small hand tools neatly beside the workpiece.",
+  "Loose external fittings are carefully removed and arranged in order.",
+  "A soft brush clears loose dust from the workpiece grooves.",
+  "A dry cloth wipes the broad outer surface in slow even strokes.",
+  "A small detail brush cleans the narrow corners and joints.",
+  "The workpiece is turned to expose its underside on the same bench.",
+  "A hand tool loosens one stubborn fitting with controlled pressure.",
+  "The removed fittings are placed in a shallow parts tray.",
+  "A close-up shows the original material texture after dry cleaning.",
+  "Fine abrasive paper smooths one worn edge with short strokes.",
+  "The same edge is checked by fingertips for an even finish.",
+  "A sanding block levels the broad flat surface carefully.",
+  "The hands brush away the fine sanding dust.",
+  "A close-up tracks the grain and surface detail in daylight.",
+  "A small file refines one narrow corner without changing its shape.",
+  "The workpiece is rotated and the opposite edge is inspected.",
+  "Fine abrasive paper smooths that matching edge consistently.",
+  "A clean cloth removes remaining particles from the surface.",
+  "A small amount of suitable finish is spread across one section.",
+  "The finish is worked evenly along the visible grain.",
+  "A second cloth buffs the treated surface with gentle pressure.",
+  "The hands pause to inspect the surface sheen in natural light.",
+  "A small metal fitting is cleaned with a soft detail brush.",
+  "The fitting is polished carefully on the same workbench.",
+  "A close-up shows the cleaned fitting beside the restored surface.",
+  "The cleaned parts are arranged in their original order.",
+  "The first fitting is returned to its original position.",
+  "A hand tool tightens the fitting without forcing the material.",
+  "The remaining fittings are reattached one by one.",
+  "The hands check that every part sits flush and aligned.",
+  "A close-up follows the restored edge from end to end.",
+  "The workpiece is rotated for a final surface inspection.",
+  "A soft brush removes the last visible dust from the bench.",
+  "A clean cloth gives the broad surface a final gentle wipe.",
+  "The restored workpiece is placed centrally in the same frame.",
+  "The hands demonstrate one careful functional movement.",
+  "A close-up shows the moving part operating smoothly.",
+  "The hands compare the worn detail with the restored finish.",
+  "The workpiece is turned slowly to reveal its finished surfaces.",
+  "A final close-up captures the material texture in bright daylight.",
+  "The tools are set beside the completed workpiece.",
+  "The hands make one last small alignment adjustment.",
+  "The finished workpiece is shown from a steady three-quarter angle.",
+  "A calm final overhead view holds on the completed restoration.",
+  "The camera slowly settles on the finished workpiece and tools."
+ ];
+ const ai_scene_prompts=actions.map((action,index)=>`Vertical 9:16 realistic workshop documentary shot, scene ${index+1} of one continuous ${project} project. ${action} Keep the exact same workpiece, material, pair of gloved hands, original tools and wooden workbench consistent with every other scene. Bright soft daylight from the same workshop window, natural exposure, clear detailed textures, stable camera, physically plausible movement, no face, no text.`);
+ const title=fitYoutubeTitle("Restoring a Vintage Workshop Tool | Eski Bir Atölye Aletini Yenileme",95);
+ const description=`English:
+Follow a single, continuous workshop restoration process as a worn tool is carefully inspected, cleaned, repaired and finished. Every scene stays with the same workpiece, hands, tools and workbench so the transformation is easy to follow. The video contains no presenter, narration, subtitles or added music; only a separately sourced natural workshop recording is used for sound. The visual scenes are original AI-generated workshop imagery and are not claimed to be live footage recorded by CRAFTORIA. The workshop sound is a separate commercially usable recording, with its source and licence documented in the production credits. Watch the surface details and careful tool movements as the project reaches its finished state.
+
+Türkçe:
+Yıpranmış bir atölye aletinin incelenmesini, temizlenmesini, onarılmasını ve son işlemlerini tek bir tutarlı süreç içinde izleyin. Tüm sahnelerde aynı iş parçası, eller, aletler ve çalışma tezgâhı korunur. Videoda sunucu, anlatım, altyazı veya eklenmiş müzik bulunmaz; ses için ayrıca lisansı kontrol edilmiş doğal atölye kaydı kullanılır. Görseller CRAFTORIA tarafından çekilmiş gerçek görüntüler değildir; özgün yapay zekâ üretimi atölye sahneleridir. Doğal atölye sesi ayrı bir kaynaktan alınmış, ticari kullanım koşulları üretim kayıtlarında belgelenmiş bir kayıttır. Son aşamada yüzey ayrıntılarını ve tamamlanan işin görünümünü yakından görün.
+
+#ToolRestoration #WorkshopASMR #SatisfyingRepair #AletYenileme #AtölyeASMR #TamirSüreci`;
+ const tags=["tool restoration","workshop restoration","repair process","hand tool repair","satisfying restoration","workshop ASMR","tool cleaning","restoration process","alet yenileme","atölye tamiri"];
+ const short_videos=[
+  {title:"Careful Tool Cleaning | Alet Temizliği",description:"A close look at the careful cleaning stage of the same workshop restoration project.",tags:tags.slice(0,8)},
+  {title:"Smoothing Worn Surfaces | Yüzey Düzeltme",description:"Watch the worn surface become smooth during this satisfying workshop process.",tags:tags.slice(0,8)},
+  {title:"Polishing the Details | Detayları Parlatma",description:"A close-up of the small details and careful finishing work on the same project.",tags:tags.slice(0,8)},
+  {title:"Final Restoration Check | Son Kontrol",description:"The final inspection reveals the finished surfaces and restored movement.",tags:tags.slice(0,8)}
+ ];
+ return {format:"craftoria-v1",topic:project,title,description,tags,thumbnail_text:"TOOL RESTORATION",project_summary:"One continuous restoration of a single worn workshop tool: inspection, dry cleaning, careful surface preparation, detail polishing, reassembly and final functional inspection.",visual_consistency:"The same single workpiece, original material, gloved hands, small hand tools, wooden workbench and bright window daylight must remain consistent in all 48 chronological scenes.",ai_scene_prompts,short_videos,short_segments:[{start_seconds:30,hook:"Close-up of careful cleaning and the first visible surface change."},{start_seconds:75,hook:"Satisfying controlled sanding of the worn workpiece edge."},{start_seconds:120,hook:"Polishing the small fittings and revealing clean details."},{start_seconds:165,hook:"Final reassembly and a clear functional inspection."}]};
+}
+
 async function generateCraftoriaBrief(topic,language,settings,trends,analytics){
  const prompt=`Return ONLY valid JSON. Create a complete editorial package for CRAFTORIA, a silent no-face workshop craft channel.
 Brand promise: NO FACE. NO WORDS. JUST CRAFT. No presenter, no narration, no subtitles, no captions, no background music. The finished video must use 48 coherent original AI-generated workshop scenes plus one separately sourced, commercially usable natural workshop recording. Never use downloaded stock video or claim the AI visuals were filmed by CRAFTORIA.
@@ -195,14 +266,14 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
  const configuredModel=String(process.env.GEMINI_MODEL||"").trim();
  const preferredModel=/^gemini-3\./i.test(configuredModel)?configuredModel:"gemini-3.5-flash-lite";
  const modelList=[...new Set([preferredModel,"gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash","gemini-3.1-flash-lite"])];
- const generationDeadline=Date.now()+55000;
+ const generationDeadline=Date.now()+22000;
  let lastError="";
  for(const model of modelList){
   const remainingMs=generationDeadline-Date.now();
   if(remainingMs<1500)break;
   try{
    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY||"");
-   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:8192}}),signal:AbortSignal.timeout(Math.min(30000,remainingMs))});
+   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:8192}}),signal:AbortSignal.timeout(Math.min(9000,remainingMs))});
    const payload=await response.json().catch(()=>({}));
    if(!response.ok){
     lastError=String(payload.error?.message||"Gemini HTTP "+response.status);
@@ -235,7 +306,11 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
    return parsed;
   }catch(error){lastError=String(error.message||error).slice(0,300);console.warn("CRAFTORIA brief generation attempt failed:",model,lastError);if(Date.now()>=generationDeadline)break;}
  }
- throw new Error("CRAFTORIA project brief could not be generated: "+lastError);
+ console.warn("Gemini brief unavailable; using deterministic validated CRAFTORIA fallback:",lastError);
+ const fallback=buildFallbackCraftoriaBrief(topic);
+ const fallbackIssues=validateYoutubeMetadata(fallback,{language:"en",short:false});
+ if(fallbackIssues.length)throw new Error("CRAFTORIA fallback metadata validation failed: "+fallbackIssues.join("; "));
+ return fallback;
 }
 
 function countSpokenWords(script){return countWords((script.scenes||[]).map(scene=>scene.narration||"").join(" "));}
