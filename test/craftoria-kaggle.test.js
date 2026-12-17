@@ -10,7 +10,7 @@ test("CRAFTORIA Kaggle smoke notebook is configured for free GPU validation only
   const source = notebook.cells.filter(cell => cell.cell_type === "code").flatMap(cell => cell.source).join("");
   assert.match(source, /Wan-AI\/Wan2\.1-T2V-1\.3B-Diffusers/);
   assert.match(source, /craftoria_scene_test\.mp4/);
-  assert.match(source, /num_frames=17/);
+  assert.match(source, /num_frames=33/);
   assert.match(source, /num_inference_steps=8/);
   assert.match(source, /height=576, width=320/);
   assert.match(source, /audio': False/);
@@ -40,7 +40,7 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
   assert.match(source,/pipe\.enable_model_cpu_offload\(\)/);
   assert.match(source,/pipe\.vae\.enable_tiling\(\)/);
   assert.match(source,/num_frames=17/);
-  assert.match(source,/num_inference_steps=12/);
+  assert.match(source,/num_inference_steps=10/);
   assert.match(source,/Bright, evenly lit professional woodworking workshop/);
   assert.match(source,/signalstats,metadata=print/);
   assert.match(source,/mean luma must be between 40 and 220/);
