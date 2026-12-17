@@ -90,7 +90,7 @@ test("CRAFTORIA production notebook pins compatible Wan Diffusers packages and c
   const notebook=JSON.parse(fs.readFileSync(new URL("../kaggle/craftoria-production.ipynb",import.meta.url),"utf8"));
   const source=notebook.cells.flatMap(cell=>cell.source||[]).join("");
   assert.match(notebook.cells[1].source.join(""),/diffusers==0\.33\.1/);
-  assert.match(source,/previous checkpoint belongs to a different scene prompt pack/i);
+  assert.match(source,/Resuming the original CRAFTORIA prompt pack from the previous checkpoint/);
   assert.match(source,/Recoverable batch archive refreshed/);
   assert.match(source,/audio_sha256/);
 });
