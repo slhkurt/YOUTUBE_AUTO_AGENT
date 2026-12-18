@@ -206,3 +206,27 @@ test("CRAFTORIA brief rejects fragmented words before AI scenes can enter produc
   assert.match(api,/fragmented or corrupted words/);
   assert.match(api,/parsed\.topic=topic/);
 });
+
+test("CRAFTORIA private YouTube smoke upload is triggered only after a successful full production run",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-test-upload.yml",import.meta.url),"utf8");
+  assert.match(workflow,/workflow_run:/);
+  assert.match(workflow,/workflows:\s*\["CRAFTORIA original AI production \(Kaggle\)"\]/);
+  assert.match(workflow,/conclusion == 'success'/);
+  assert.match(workflow,/craftoria-ready-media-/);
+  assert.match(workflow,/ready=false/);
+  assert.match(workflow,/node scripts\/craftoria-test-upload\.mjs/);
+  assert.match(workflow,/No complete 48-scene/);
+});
+test("CRAFTORIA test upload is private, channel-verified, and does not enable scheduled publishing",()=>{
+  const script=fs.readFileSync(new URL("../scripts/craftoria-test-upload.mjs",import.meta.url),"utf8");
+  assert.match(script,/privacyStatus:"private"/);
+  assert.match(script,/testOnly:true/);
+  assert.match(script,/snippet\?\.channelId!==auth\.channelId/);
+  assert.match(script,/processingStatus==="succeeded"/);
+  assert.match(script,/notifySubscribers:false/);
+  assert.doesNotMatch(script,/automation\/settings/);
+  const api=fs.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
+  assert.match(api,/automation\/test-upload-token/);
+  assert.match(api,/b\.testOnly!==true/);
+  assert.match(api,/YouTube kanal sahipliği doğrulanamadı/);
+});
