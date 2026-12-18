@@ -212,7 +212,7 @@ jobs:
         if: env.PREVIOUS_BATCH_DATASET == ''
         run: |
           AUDIO_URL="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/craftoria-production-input/audio-source.json","utf8")).download_url)')"
-          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 "$AUDIO_URL" -o "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3"
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 180 "$AUDIO_URL" -o "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3"
           ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3" -t 240 -ar 44100 -ac 2 -c:a pcm_s16le "$RUNNER_TEMP/craftoria-production-input/workshop-audio.wav"
           DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/craftoria-production-input/workshop-audio.wav")"
           awk -v d="$DURATION" 'BEGIN { if (d < 239 || d > 241) exit 1 }' || { echo "::error::Workshop audio must be 239-241 seconds; got $DURATION"; exit 1; }
