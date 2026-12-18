@@ -179,3 +179,26 @@ test("CRAFTORIA brief has a validated deterministic fallback when Gemini is unav
  assert.match(api,/Gemini brief unavailable; using deterministic validated CRAFTORIA fallback/);
  assert.match(api,/fallbackIssues=validateYoutubeMetadata\(fallback/);
 });
+
+test("CRAFTORIA production notebook corrects mild exposure drift without relaxing quality limits and checkpoints every accepted scene",()=>{
+  const notebook=JSON.parse(fs.readFileSync(new URL("../kaggle/craftoria-production.ipynb",import.meta.url),"utf8"));
+  const source=notebook.cells.flatMap(cell=>cell.source||[]).join("");
+  assert.match(source,/def correct_exposure\(video_path\)/);
+  assert.match(source,/eq=brightness=/);
+  assert.match(source,/if 40 <= luminance <= 220/);
+  assert.match(source,/if not 40 <= final_luminance <= 220/);
+  assert.match(source,/Persist after EVERY accepted scene/);
+  assert.match(source,/Recoverable batch archive refreshed:/);
+  assert.doesNotMatch(source,/completed_scene_count.*% 4/);
+});
+test("CRAFTORIA production workflow starts a full run when the production notebook changes",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(workflow,/paths:[\s\S]*kaggle\/craftoria-production\.ipynb/);
+  assert.match(workflow,/contains\(github\.event\.head_commit\.message, '\[craftoria-full\]'\)/);
+});
+test("CRAFTORIA brief rejects fragmented words before AI scenes can enter production",()=>{
+  const api=fs.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
+  assert.match(api,/hasBrokenWordSpacing/);
+  assert.match(api,/fragmented or corrupted words/);
+  assert.match(api,/parsed\.topic=topic/);
+});
