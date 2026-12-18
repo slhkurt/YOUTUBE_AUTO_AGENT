@@ -73,7 +73,7 @@ jobs:
           path = Path("kaggle/craftoria-production.ipynb")
           notebook = json.loads(path.read_text(encoding="utf-8"))
           assert notebook.get("nbformat") == 4, "Kaggle notebook format must be 4"
-          assert notebook.get("metadata", {}).get("kaggle", {}).get("isGpuEnabled") is True, "Kaggle GPU must be enabled"
+          assert "GPU" in str(notebook.get("metadata", {}).get("kaggle", {}).get("accelerator", "")).upper(), "Kaggle GPU accelerator must be configured"
           assert notebook.get("metadata", {}).get("kaggle", {}).get("isInternetEnabled") is True, "Kaggle internet must be enabled"
           cells = [cell for cell in notebook.get("cells", []) if cell.get("cell_type") == "code"]
           assert len(cells) >= 2, "Expected installer and production code cells"
