@@ -59,6 +59,7 @@ test("CRAFTORIA production workflow creates a private Kaggle input dataset and n
   assert.match(workflow,/workflow_dispatch/);
   assert.match(workflow,/Validate production notebook before spending Kaggle GPU quota/);
   assert.match(workflow,/ast\.parse/);
+  assert.match(workflow,/"GPU" in str\(notebook\.get\("metadata"\)/);
   assert.match(workflow,/scene_start:/);
   assert.match(workflow,/scene_end:/);
   assert.match(workflow,/scene_start above zero requires previous_batch_dataset/);
