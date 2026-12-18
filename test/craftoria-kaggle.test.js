@@ -57,6 +57,8 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
 test("CRAFTORIA production workflow creates a private Kaggle input dataset and never publishes",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(workflow,/workflow_dispatch/);
+  assert.match(workflow,/Validate production notebook before spending Kaggle GPU quota/);
+  assert.match(workflow,/ast\.parse/);
   assert.match(workflow,/scene_start:/);
   assert.match(workflow,/scene_end:/);
   assert.match(workflow,/scene_start above zero requires previous_batch_dataset/);
