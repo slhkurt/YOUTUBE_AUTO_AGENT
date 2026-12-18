@@ -515,6 +515,21 @@ export default async function handler(req,res){
    if(updateError)throw updateError;
    return json(res,200,{ok:true,job:updated,cancelledVideoIds:cancelIds,privacyStatus:"unlisted"});
   }
+  if(path==="automation/test-upload-token"&&req.method==="POST"){
+   if(!requireAutomation(req,res))return;
+   const b=await getBody(req);
+   if(b.testOnly!==true||!/^[0-9]{5,}$/.test(String(b.packageRunId||""))||!Number.isInteger(Number(b.packageRunAttempt))||Number(b.packageRunAttempt)<1)return json(res,400,{ok:false,error:"Yalnızca doğrulanmış CRAFTORIA test paketi için geçerli test kimliği kabul edilir."});
+   const connection=await getConnection(supabase());
+   if(!connection)return json(res,409,{ok:false,error:"YouTube kanalı bağlı değil"});
+   const scopes=connection.scopes||[];
+   if(!scopes.includes("https://www.googleapis.com/auth/youtube.upload"))return json(res,409,{ok:false,error:"YouTube yükleme izni bulunmuyor; kanalı yeniden bağlayın."});
+   const {client,accessToken}=await freshAccessToken(connection);
+   const yt=google.youtube({version:"v3",auth:client});
+   const channelResult=await yt.channels.list({part:["snippet"],id:[connection.channel_id]});
+   const channel=channelResult.data.items?.[0];
+   if(!channel||channel.id!==connection.channel_id)return json(res,409,{ok:false,error:"YouTube kanal sahipliği doğrulanamadı."});
+   return json(res,200,{ok:true,testOnly:true,privacyStatus:"private",accessToken,channelId:connection.channel_id,channelTitle:channel.snippet?.title||connection.channel_title||""});
+  }
   if(path==="automation/status"&&req.method==="GET"){if(!requireAutomation(req,res))return;const {data,error}=await supabase().from("agent_automation_settings").select("enabled,visibility,language_mode,long_video_minutes,shorts_seconds,shorts_per_cycle,schedule_start_date").eq("id",true).single();if(error)throw error;return json(res,200,{ok:true,...data,visibility:"public",craftoriaPipelineReady:CRAFTORIA_PIPELINE_READY});}
   if(path==="automation/reconcile"&&req.method==="POST"){
    if(!requireAutomation(req,res))return;
