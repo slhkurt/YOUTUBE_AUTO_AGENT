@@ -1,0 +1,68 @@
+name: CRAFTORIA private YouTube upload test
+
+on:
+  workflow_run:
+    workflows: ["CRAFTORIA original AI production (Kaggle)"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: craftoria-private-youtube-test-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  private-test-upload:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_BASE_URL: https://youtube-auto-agent.vercel.app
+      AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      CRAFTORIA_SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+      CRAFTORIA_SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Check for complete ready-media artifact
+        id: package
+        run: |
+          node --input-type=module <<'NODE'
+          const runId=process.env.CRAFTORIA_SOURCE_RUN_ID;
+          const url="https://api.github.com/repos/"+process.env.GITHUB_REPOSITORY+"/actions/runs/"+runId+"/artifacts?per_page=100";
+          const response=await fetch(url,{headers:{Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},signal:AbortSignal.timeout(20000)});
+          if(!response.ok)throw new Error("Could not inspect production artifacts: HTTP "+response.status);
+          const artifacts=(await response.json()).artifacts||[];
+          const expected="craftoria-ready-media-"+runId;
+          const found=artifacts.find(item=>item.name===expected&&!item.expired);
+          if(!found){
+            console.log("No complete CRAFTORIA ready-media artifact exists; no YouTube upload will be attempted.");
+            await import("node:fs/promises").then(({appendFile})=>appendFile(process.env.GITHUB_OUTPUT,"ready=false\n"));
+          }else{
+            console.log("Complete CRAFTORIA media artifact found:",found.name,"bytes:",found.size_in_bytes);
+            await import("node:fs/promises").then(({appendFile})=>appendFile(process.env.GITHUB_OUTPUT,"ready=true\n"));
+          }
+          NODE
+      - name: Set up Node.js 22
+        if: steps.package.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install FFmpeg and application dependencies
+        if: steps.package.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          npm ci --omit=dev
+      - name: Upload exactly one private CRAFTORIA test video and verify processing
+        if: steps.package.outputs.ready == 'true'
+        run: node scripts/craftoria-test-upload.mjs
+      - name: Summarize safe skip
+        if: steps.package.outputs.ready != 'true'
+        run: echo "No complete 48-scene, 4-minute master plus four Shorts package was produced. YouTube remains untouched."
