@@ -289,6 +289,9 @@ No unsupported claims, no copyrighted text, no celebrity names. Return JSON only
    parsed.title=fitYoutubeTitle(parsed.title,95);
    if(!Array.isArray(parsed.ai_scene_prompts)||parsed.ai_scene_prompts.length!==48)throw new Error("CRAFTORIA must return exactly 48 original AI scene prompts");
    if(parsed.ai_scene_prompts.some(x=>typeof x!=="string"||x.trim().length<40||!/no face/i.test(x)||!/no text/i.test(x)))throw new Error("CRAFTORIA AI scene prompts must each be detailed and explicitly prohibit faces and text");
+   const hasBrokenWordSpacing=value=>(String(value||"").match(/\\b(?!a\\b|i\\b)[b-hj-z]\\b/gi)||[]).length>=3;
+   if(parsed.ai_scene_prompts.some(hasBrokenWordSpacing)||hasBrokenWordSpacing(parsed.topic))throw new Error("CRAFTORIA brief contains fragmented or corrupted words; use the deterministic validated fallback instead of producing malformed AI scenes");
+   parsed.topic=topic;
    if(new Set(parsed.ai_scene_prompts.map(x=>x.trim().toLowerCase())).size!==48)throw new Error("CRAFTORIA AI scene prompts must be 48 distinct scenes, not repeated shots");
    if(!Array.isArray(parsed.short_videos)||parsed.short_videos.length!==4)throw new Error("CRAFTORIA must return exactly four Shorts metadata sets");
    if(!Array.isArray(parsed.short_segments)||parsed.short_segments.length!==4)throw new Error("CRAFTORIA must return exactly four AI-selected Shorts highlight windows");
