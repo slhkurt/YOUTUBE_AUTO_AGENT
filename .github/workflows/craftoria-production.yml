@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/craftoria-production.yml
+      - kaggle/craftoria-production.ipynb
   workflow_dispatch:
     inputs:
       topic:
