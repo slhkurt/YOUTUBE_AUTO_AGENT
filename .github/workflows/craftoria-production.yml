@@ -428,7 +428,7 @@ jobs:
 
       - name: Install renderer dependencies
         if: steps.validate.outputs.full == 'true'
-        run: npm ci
+        run: npm install --no-package-lock --no-audit --no-fund
 
       - name: Render and validate the 4-minute master plus four AI-selected Shorts
         if: steps.validate.outputs.full == 'true'
