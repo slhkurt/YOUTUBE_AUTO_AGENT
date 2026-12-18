@@ -68,6 +68,7 @@ test("CRAFTORIA production workflow creates a private Kaggle input dataset and n
   assert.match(workflow,/AUTOMATION_SECRET/);
   assert.match(workflow,/craftoria\/production-brief/);
   assert.match(workflow,/kaggle datasets create/);
+  assert.match(workflow,/--connect-timeout 20 --max-time 180/);
   assert.match(workflow,/const title = "CRAFTORIA Production Input " \+ process\.env\.GITHUB_RUN_ID \+ "-" \+ process\.env\.GITHUB_RUN_ATTEMPT/);
   assert.match(workflow,/const title = "CRAFTORIA Production Output " \+ process\.env\.GITHUB_RUN_ID \+ "-" \+ process\.env\.GITHUB_RUN_ATTEMPT/);
   assert.match(workflow,/kaggle datasets files/);
