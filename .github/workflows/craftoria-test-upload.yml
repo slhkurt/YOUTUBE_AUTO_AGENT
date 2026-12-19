@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: craftoria-private-youtube-test-${{ github.event.workflow_run.id }}
+  group: craftoria-private-youtube-test-${{ inputs.source_run_id || github.event.workflow_run.id }}
   cancel-in-progress: false
 
 jobs:
