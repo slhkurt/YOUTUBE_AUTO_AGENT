@@ -129,6 +129,14 @@ test("CRAFTORIA package is attached to the rendering job before any YouTube uplo
   assert.match(runner,/attachedData\.attached!==true/);
 });
 
+test("CRAFTORIA daily worker rejects stale production packages from another calendar day",()=>{
+  const runner=fs.readFileSync(new URL("../scripts/runner.mjs",import.meta.url),"utf8");
+  assert.match(runner,/expectedJobDate=String\(job\.job_date\|\|""\)/);
+  assert.match(runner,/packageCreatedAt=Date\.parse\(readyPackage\.metadata\.created_at/);
+  assert.match(runner,/packageDate!==expectedJobDate/);
+  assert.match(runner,/eski paketle tekrar yayın yapılmayacak/);
+});
+
 test("CRAFTORIA Kaggle status polling fails fast on permission errors and retries only transient failures",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(workflow,/permission\.\*denied\|forbidden\|access denied\|not authorized/);
