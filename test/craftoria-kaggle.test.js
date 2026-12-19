@@ -209,15 +209,23 @@ test("CRAFTORIA brief rejects fragmented words before AI scenes can enter produc
   assert.match(api,/parsed\.topic=topic/);
 });
 
-test("CRAFTORIA private YouTube smoke upload is triggered only after a successful full production run",()=>{
+test("CRAFTORIA private YouTube smoke upload remains an explicit manual test after validation",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-test-upload.yml",import.meta.url),"utf8");
-  assert.match(workflow,/workflow_run:/);
-  assert.match(workflow,/workflows:\s*\["CRAFTORIA original AI production \(Kaggle\)"\]/);
-  assert.match(workflow,/conclusion == 'success'/);
+  assert.match(workflow,/workflow_dispatch:/);
+  assert.doesNotMatch(workflow,/workflow_run:/);
+  assert.match(workflow,/source_run_id/);
   assert.match(workflow,/craftoria-ready-media-/);
   assert.match(workflow,/ready=false/);
   assert.match(workflow,/node scripts\/craftoria-test-upload\.mjs/);
   assert.match(workflow,/No complete 48-scene/);
+});
+test("CRAFTORIA production runs daily and only resumes incomplete scene checkpoints",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(workflow,/schedule:[\s\S]*cron: "0 0 \* \* \*"/);
+  assert.match(workflow,/github\.event_name == 'schedule'/);
+  assert.match(workflow,/sceneCount > 0 && sceneCount < 48/);
+  assert.match(workflow,/Ignoring complete or invalid checkpoint/);
+  assert.match(workflow,/Select a fresh daily CRAFTORIA workshop topic/);
 });
 test("CRAFTORIA test upload is private, channel-verified, and does not enable scheduled publishing",()=>{
   const script=fs.readFileSync(new URL("../scripts/craftoria-test-upload.mjs",import.meta.url),"utf8");
