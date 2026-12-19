@@ -5,6 +5,12 @@ on:
     workflows: ["CRAFTORIA original AI production (Kaggle)"]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Existing successful CRAFTORIA production run ID"
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -16,7 +22,7 @@ concurrency:
 
 jobs:
   private-test-upload:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -24,8 +30,8 @@ jobs:
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       GH_TOKEN: ${{ github.token }}
       GITHUB_REPOSITORY: ${{ github.repository }}
-      CRAFTORIA_SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
-      CRAFTORIA_SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      CRAFTORIA_SOURCE_RUN_ID: ${{ inputs.source_run_id || github.event.workflow_run.id }}
+      CRAFTORIA_SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt || 1 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -53,13 +59,13 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+          # No lockfile is committed; skip setup-node's lockfile-dependent npm cache.
       - name: Install FFmpeg and application dependencies
         if: steps.package.outputs.ready == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
-          npm ci --omit=dev
+          npm install --no-package-lock --omit=dev --no-audit --no-fund
       - name: Upload exactly one private CRAFTORIA test video and verify processing
         if: steps.package.outputs.ready == 'true'
         run: node scripts/craftoria-test-upload.mjs
