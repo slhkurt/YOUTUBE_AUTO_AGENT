@@ -474,6 +474,10 @@ async function main(){
  try{
   if(script.format!=="craftoria-v1")throw new Error("Eski belgesel/seslendirme üretim motoru devre dışı. Yalnızca CRAFTORIA sessiz atölye paketi kabul edilir; video yüklenmedi.");
   const readyPackage=await downloadCraftoriaReadyPackage({repository:process.env.GITHUB_REPOSITORY,token:process.env.GH_TOKEN,runId:script.package_run_id||null,outputDir:path.join(process.env.RUNNER_TEMP||os.tmpdir(),"craftoria-ready-media"),probe:probeCraftVideo});
+  const expectedJobDate=String(job.job_date||"");
+  const packageCreatedAt=Date.parse(readyPackage.metadata.created_at||"");
+  const packageDate=Number.isFinite(packageCreatedAt)?new Date(packageCreatedAt).toISOString().slice(0,10):"";
+  if(!expectedJobDate||!packageDate||packageDate!==expectedJobDate)throw new Error("CRAFTORIA için bugünün tarihine ait yeni AI üretim paketi bulunamadı; eski paketle tekrar yayın yapılmayacak.");
   if(data.contentType==="long"){
    Object.assign(script,readyPackage.job);
    script.package_run_id=readyPackage.runId;
