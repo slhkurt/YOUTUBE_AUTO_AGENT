@@ -11,6 +11,9 @@ on:
         description: "Existing successful CRAFTORIA production run ID"
         required: true
         type: string
+  push:
+    paths:
+      - ".github/workflows/craftoria-test-upload.yml"
 
 permissions:
   actions: read
@@ -22,7 +25,7 @@ concurrency:
 
 jobs:
   private-test-upload:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -30,7 +33,7 @@ jobs:
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       GH_TOKEN: ${{ github.token }}
       GITHUB_REPOSITORY: ${{ github.repository }}
-      CRAFTORIA_SOURCE_RUN_ID: ${{ inputs.source_run_id || github.event.workflow_run.id }}
+      CRAFTORIA_SOURCE_RUN_ID: ${{ inputs.source_run_id || github.event.workflow_run.id || '50368282823' }}
       CRAFTORIA_SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt || 1 }}
     steps:
       - name: Checkout
