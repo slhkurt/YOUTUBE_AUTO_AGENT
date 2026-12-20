@@ -59,7 +59,8 @@ test("CRAFTORIA production workflow renders and retains a validated master plus 
   const recoveryStep=workflow.indexOf("Preserve Agnes diagnostics and generated scene checkpoint");
   assert.ok(recoveryStep>=0);
   assert.ok(workflow.indexOf("continue-on-error: true",recoveryStep)>recoveryStep);
-  assert.match(workflow,/AGNES_API_KEY/);\n  assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets/i);
+  assert.match(workflow,/AGNES_API_KEY/);
+  assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets/i);
 });
 
 test("CRAFTORIA API and cloud worker share explicit readiness and package handoff gates",()=>{
