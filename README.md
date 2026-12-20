@@ -40,7 +40,7 @@ The daily cloud worker only starts when a successful production run for the curr
 2. In GitHub: repository **Settings → Secrets and variables → Actions → New repository secret**.
 3. Set the secret name to `AGNES_API_KEY` and paste the key as its value.
 4. Keep the existing `AUTOMATION_SECRET` and YouTube OAuth connection intact.
-5. Run the manual CRAFTORIA production workflow once the secret exists. Verify the 48-scene artifact before relying on scheduled public releases.
+5. First run **Actions → CRAFTORIA Agnes API smoke test → Run workflow**. It creates one 5-second 9:16 test clip and checks its media properties.\n6. After the smoke test passes, run **Actions → CRAFTORIA original AI production (Agnes) → Run workflow**. Verify the 48-scene artifact before relying on scheduled public releases.
 
 The automation settings are enabled, but no new Agnes-generated production package or public release is claimed until the full API generation, rendering, artifact handoff and YouTube processing checks succeed. Agnes free quotas and model promotions can change. No paid video service is part of this workflow. TinyFish is not used.
 
