@@ -1,111 +1,65 @@
-name: CRAFTORIA original AI production (Kaggle)
-# CRAFTORIA full 48-scene AI production on explicit dual-T4; daily fresh projects and partial-only checkpoint recovery
+name: CRAFTORIA original AI production (Agnes)
+# Kaggle-free production: Agnes AI 2.5 Flash generates 48 native 5-second vertical clips.
 
 on:
   schedule:
-    - cron: "0 0 * * *" # Her gün 03:00 Türkiye saati; worker öncesi yeni paket üretir
+    - cron: "0 0 * * *" # Her gün 03:00 Türkiye saati
   push:
     branches: [main]
     paths:
       - .github/workflows/craftoria-production.yml
-      - kaggle/craftoria-production.ipynb
+      - scripts/craftoria-agnes-production.mjs
+      - lib/craftoria-ai-pipeline.js
+      - lib/craftoria-render.js
   workflow_dispatch:
     inputs:
       topic:
-        description: "One coherent workshop project (leave blank for the default hand-plane restoration)"
+        description: "CRAFTORIA workshop project topic"
         required: false
         type: string
         default: "Restoring a vintage wooden hand plane with traditional hand tools"
-      previous_batch_dataset:
-        description: "Optional private Kaggle dataset ref from a previous partial batch, e.g. username/dataset-slug"
-        required: false
-        type: string
-        default: ""
-      scene_start:
-        description: "Zero-based first scene to generate (inclusive); use with a previous batch dataset"
-        required: false
-        type: number
-        default: 0
-      scene_end:
-        description: "Scene index to stop before (exclusive); 48 means the last scene"
-        required: false
-        type: number
-        default: 48
-      run_production:
-        description: "Generate original AI scenes on Kaggle GPU (no YouTube upload)"
-        required: true
-        type: boolean
-        default: true
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: craftoria-kaggle-production
+  group: craftoria-agnes-production
   cancel-in-progress: false
 
 jobs:
   generate:
-    # Explicit [craftoria-full] commits run all 48 scenes; manual dispatch remains available for resumable batches.
-    if: github.event_name == 'schedule' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-full]')) || (github.event_name == 'workflow_dispatch' && inputs.run_production == true)
+    if: github.event_name == 'schedule' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-full]')) || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
+      AGNES_BASE_URL: https://apihub.agnes-ai.com/v1
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
-      GITHUB_TOKEN: ${{ github.token }}
-      KERNEL_SLUG: craftoria-original-ai-production-${{ github.run_id }}-${{ github.run_attempt }}
-      DATASET_SLUG: craftoria-production-input-${{ github.run_id }}-${{ github.run_attempt }}
-      PREVIOUS_BATCH_DATASET: ${{ inputs.previous_batch_dataset }}
       TOPIC: ${{ inputs.topic || '' }}
-      CRAFTORIA_SCENE_START: ${{ inputs.scene_start || 0 }}
-      CRAFTORIA_SCENE_END: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[craftoria-full]') && 48 || (github.event_name == 'push' && 1 || inputs.scene_end || 48) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Validate production notebook before spending Kaggle GPU quota
-        run: |
-          python3 - <<'PY'
-          import ast, json
-          from pathlib import Path
-          path = Path("kaggle/craftoria-production.ipynb")
-          notebook = json.loads(path.read_text(encoding="utf-8"))
-          assert notebook.get("nbformat") == 4, "Kaggle notebook format must be 4"
-          assert "GPU" in str(notebook.get("metadata", {}).get("kaggle", {}).get("accelerator", "")).upper(), "Kaggle GPU accelerator must be configured"
-          assert notebook.get("metadata", {}).get("kaggle", {}).get("isInternetEnabled") is True, "Kaggle internet must be enabled"
-          cells = [cell for cell in notebook.get("cells", []) if cell.get("cell_type") == "code"]
-          assert len(cells) >= 2, "Expected installer and production code cells"
-          for index, cell in enumerate(cells, 1):
-              ast.parse("".join(cell.get("source", [])), filename=f"{path}:cell-{index}")
-          print(f"Validated {len(cells)} Kaggle Python cells before any GPU submission.")
-          PY
-
-      - name: Set up Node.js 22 for the renderer
+      - name: Set up Node.js 22
         uses: actions/setup-node@v7
         with:
           node-version: 22
 
-      - name: Validate required credentials
+      - name: Install FFmpeg and application dependencies
         run: |
-          test -n "$KAGGLE_USERNAME" || { echo "::error::KAGGLE_USERNAME secret is missing"; exit 1; }
-          test -n "$KAGGLE_KEY" || { echo "::error::KAGGLE_KEY secret is missing"; exit 1; }
-          test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET secret is missing"; exit 1; }
-          if [ -n "$PREVIOUS_BATCH_DATASET" ] && ! echo "$PREVIOUS_BATCH_DATASET" | grep -Eq '^[a-zA-Z0-9_-]+/[a-z0-9-]+$'; then
-            echo "::error::previous_batch_dataset must be username/dataset-slug"
-            exit 1
-          fi
-
-      - name: Install Kaggle CLI and FFmpeg
-        run: |
-          python -m pip install --upgrade pip kaggle
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
-          kaggle --version
+          npm install --no-package-lock --no-audit --no-fund
           ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+
+      - name: Validate free Agnes API and automation credentials
+        run: |
+          test -n "$AGNES_API_KEY" || { echo "::error::AGNES_API_KEY is missing. Create a free Agnes API key and add it to GitHub Actions secrets."; exit 1; }
+          test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET secret is missing"; exit 1; }
+          echo "Agnes API key is present; no Kaggle credentials, datasets, notebooks or GPU queue are used."
 
       - name: Select a fresh daily CRAFTORIA workshop topic
         if: github.event_name == 'schedule'
@@ -128,10 +82,8 @@ jobs:
           NODE
 
       - name: Generate secure CRAFTORIA job brief
-        id: brief
-        if: env.PREVIOUS_BATCH_DATASET == ''
         run: |
-          mkdir -p "$RUNNER_TEMP/craftoria-production-input"
+          mkdir -p "$RUNNER_TEMP/craftoria-agnes-input"
           node --input-type=module <<'NODE'
           import fs from "node:fs/promises";
           const response = await fetch(process.env.APP_BASE_URL + "/api/craftoria/production-brief", {
@@ -157,340 +109,45 @@ jobs:
           if (data.audio?.license !== "CC0" || !data.audio?.download_url || !data.audio?.source_url) {
             throw new Error("A verified CC0 workshop audio asset is required");
           }
-          const sceneStart = Number(process.env.CRAFTORIA_SCENE_START || 0);
-          const sceneEnd = Number(process.env.CRAFTORIA_SCENE_END || 48);
-          if (!Number.isInteger(sceneStart) || !Number.isInteger(sceneEnd) || sceneStart < 0 || sceneEnd > 48 || sceneStart >= sceneEnd) {
-            throw new Error("Scene batch must satisfy 0 <= scene_start < scene_end <= 48");
-          }
-          if (sceneStart > 0 && !process.env.PREVIOUS_BATCH_DATASET) {
-            throw new Error("scene_start above zero requires previous_batch_dataset so earlier scene checkpoints are not lost");
-          }
-          const root = process.env.RUNNER_TEMP + "/craftoria-production-input";
-          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, package_run_id: process.env.GITHUB_RUN_ID, package_run_attempt: process.env.GITHUB_RUN_ATTEMPT, scene_start: sceneStart, scene_end: sceneEnd, audio: data.audio }, null, 2));
+          const root = process.env.RUNNER_TEMP + "/craftoria-agnes-input";
+          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, package_run_id: process.env.GITHUB_RUN_ID, package_run_attempt: process.env.GITHUB_RUN_ATTEMPT, audio: data.audio }, null, 2));
           await fs.writeFile(root + "/audio-source.json", JSON.stringify(data.audio, null, 2));
-          console.log("Brief ready:", data.script.title);
-          console.log("Scene prompts:", data.script.ai_scene_prompts.length, "Shorts:", data.script.short_segments.length);
-          console.log("Audio:", data.audio.source_url, data.audio.license, data.audio.duration_seconds, "seconds");
+          console.log("Brief ready:", data.script.title, "| 48 AI prompts | 4 Shorts");
           NODE
 
-      - name: Discover latest private checkpoint automatically
-        if: env.PREVIOUS_BATCH_DATASET == ''
+      - name: Download and normalize verified CC0 workshop recording
         run: |
-          node --input-type=module <<'NODE'
-          import { appendFile } from "node:fs/promises";
-          import { spawnSync } from "node:child_process";
-          const endpoint = "https://api.github.com/repos/" + process.env.GITHUB_REPOSITORY + "/actions/workflows/craftoria-production.yml/runs?per_page=20&status=completed";
-          const response = await fetch(endpoint, {
-            headers: {
-              Authorization: "Bearer " + process.env.GITHUB_TOKEN,
-              Accept: "application/vnd.github+json",
-              "X-GitHub-Api-Version": "2022-11-28"
-            },
-            signal: AbortSignal.timeout(15000)
-          });
-          if (!response.ok) throw new Error("Could not inspect prior CRAFTORIA runs: HTTP " + response.status);
-          const runs = (await response.json()).workflow_runs || [];
-          let selected = "";
-          for (const run of runs) {
-            if (String(run.id) === process.env.GITHUB_RUN_ID) continue;
-            const ref = process.env.KAGGLE_USERNAME + "/craftoria-production-output-" + run.id + "-" + (run.run_attempt || 1);
-            const result = spawnSync("kaggle", ["datasets", "files", ref], { encoding: "utf8", timeout: 25000 });
-            const output = String(result.stdout || "") + "\n" + String(result.stderr || "");
-            if (result.status !== 0 || !output.includes("craftoria-production-batch.zip")) continue;
-            const fs = await import("node:fs");
-            const os = await import("node:os");
-            const path = await import("node:path");
-            const temp = fs.mkdtempSync(path.join(os.tmpdir(), "craftoria-checkpoint-"));
-            try {
-              const download = spawnSync("kaggle", ["datasets", "download", "-d", ref, "-f", "craftoria-production-batch.zip", "-p", temp, "--force"], { encoding: "utf8", timeout: 90000 });
-              const archive = path.join(temp, "craftoria-production-batch.zip");
-              if (download.status !== 0 || !fs.existsSync(archive)) continue;
-              const listing = spawnSync("unzip", ["-Z1", archive], { encoding: "utf8", timeout: 30000 });
-              if (listing.status !== 0) continue;
-              const sceneCount = String(listing.stdout || "").split("\n").filter(name => /scene-[0-9]+[.]mp4$/i.test(name)).length;
-              if (sceneCount > 0 && sceneCount < 48) {
-                selected = ref;
-                console.log("Recoverable partial CRAFTORIA checkpoint found:", ref, "scenes:", sceneCount, "/ 48");
-                break;
-              }
-              console.log("Ignoring complete or invalid checkpoint to prevent repeating old footage:", ref, "scenes:", sceneCount, "/ 48");
-            } finally {
-              fs.rmSync(temp, { recursive: true, force: true });
-            }
-          }
-          if (selected) {
-            await appendFile(process.env.GITHUB_ENV, "PREVIOUS_BATCH_DATASET=" + selected + "\n");
-            console.log("Automatically selected private CRAFTORIA checkpoint:", selected);
-          } else {
-            console.log("No prior private CRAFTORIA checkpoint found; starting a new brief.");
-          }
-          NODE
-
-      - name: Write CRAFTORIA resume control
-        if: env.PREVIOUS_BATCH_DATASET != ''
-        run: |
-          mkdir -p "$RUNNER_TEMP/craftoria-production-input"
-          node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          const sceneStart = Number(process.env.CRAFTORIA_SCENE_START || 0);
-          const sceneEnd = Number(process.env.CRAFTORIA_SCENE_END || 48);
-          if (!Number.isInteger(sceneStart) || !Number.isInteger(sceneEnd) || sceneStart < 0 || sceneEnd > 48 || sceneStart >= sceneEnd) {
-            throw new Error("Scene batch must satisfy 0 <= scene_start < scene_end <= 48");
-          }
-          const control = {
-            scene_start: sceneStart,
-            scene_end: sceneEnd,
-            package_run_id: process.env.GITHUB_RUN_ID,
-            package_run_attempt: process.env.GITHUB_RUN_ATTEMPT
-          };
-          fs.writeFileSync(process.env.RUNNER_TEMP + "/craftoria-production-input/craftoria_job.json", JSON.stringify(control, null, 2));
-          console.log("Checkpoint resume controls ready:", JSON.stringify(control));
-          NODE
-
-      - name: Download and normalize CC0 workshop recording
-        if: env.PREVIOUS_BATCH_DATASET == ''
-        run: |
-          AUDIO_URL="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/craftoria-production-input/audio-source.json","utf8")).download_url)')"
-          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 180 "$AUDIO_URL" -o "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3"
-          ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3" -t 240 -ar 44100 -ac 2 -c:a pcm_s16le "$RUNNER_TEMP/craftoria-production-input/workshop-audio.wav"
-          DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/craftoria-production-input/workshop-audio.wav")"
+          AUDIO_URL="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/craftoria-agnes-input/audio-source.json","utf8")).download_url)')"
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 180 "$AUDIO_URL" -o "$RUNNER_TEMP/craftoria-agnes-input/workshop-source.mp3"
+          ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/craftoria-agnes-input/workshop-source.mp3" -t 240 -ar 44100 -ac 2 -c:a pcm_s16le "$RUNNER_TEMP/craftoria-agnes-input/workshop-audio.wav"
+          DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/craftoria-agnes-input/workshop-audio.wav")"
           awk -v d="$DURATION" 'BEGIN { if (d < 239 || d > 241) exit 1 }' || { echo "::error::Workshop audio must be 239-241 seconds; got $DURATION"; exit 1; }
-          echo "Verified workshop audio duration: $DURATION seconds"
-          rm -f "$RUNNER_TEMP/craftoria-production-input/workshop-source.mp3" "$RUNNER_TEMP/craftoria-production-input/audio-source.json"
+          rm -f "$RUNNER_TEMP/craftoria-agnes-input/workshop-source.mp3" "$RUNNER_TEMP/craftoria-agnes-input/audio-source.json"
 
-      - name: Create private Kaggle input dataset
-        working-directory: ${{ runner.temp }}/craftoria-production-input
+      - name: Generate 48 original vertical AI scenes with Agnes
+        timeout-minutes: 300
         run: |
-          node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          const title = "CRAFTORIA Production Input " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
-          const slugify = value => value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-          if (slugify(title) !== process.env.DATASET_SLUG) throw new Error("Kaggle dataset title slug does not match DATASET_SLUG");
-          const meta = {
-            title,
-            id: process.env.KAGGLE_USERNAME + "/" + process.env.DATASET_SLUG,
-            licenses: [{ name: "CC0-1.0" }],
-            isPrivate: true
-          };
-          fs.writeFileSync("dataset-metadata.json", JSON.stringify(meta, null, 2));
-          NODE
-          kaggle datasets create -p . --dir-mode zip
-          DATASET_REF="$KAGGLE_USERNAME/$DATASET_SLUG"
-          echo "Waiting for Kaggle to finish indexing private input dataset: $DATASET_REF"
-          READY=false
-          for attempt in $(seq 1 60); do
-            set +e
-            FILES="$(kaggle datasets files "$DATASET_REF" 2>&1)"
-            CODE=$?
-            set -e
-            if [ "$CODE" -eq 0 ]; then
-              echo "$FILES"
-              if [ -n "$PREVIOUS_BATCH_DATASET" ]; then
-                if echo "$FILES" | grep -q 'craftoria_job.json'; then READY=true; break; fi
-              else
-                if echo "$FILES" | grep -q 'craftoria_job.json' && echo "$FILES" | grep -q 'workshop-audio.wav'; then READY=true; break; fi
-              fi
-              echo "Dataset is visible but required files are not indexed yet ($attempt/60)."
-            else
-              echo "Dataset is not queryable yet ($attempt/60): $FILES"
-            fi
-            sleep 10
-          done
-          if [ "$READY" != true ]; then
-            echo "::error::Kaggle input dataset did not become ready with both required files within 10 minutes."
-            exit 1
-          fi
-          echo "Kaggle input dataset is ready and both required files are indexed."
-          if [ -n "$PREVIOUS_BATCH_DATASET" ]; then
-            echo "Verifying previous private checkpoint dataset: $PREVIOUS_BATCH_DATASET"
-            PREVIOUS_READY=false
-            for attempt in $(seq 1 60); do
-              set +e
-              PREVIOUS_FILES="$(kaggle datasets files "$PREVIOUS_BATCH_DATASET" 2>&1)"
-              PREVIOUS_CODE=$?
-              set -e
-              if [ "$PREVIOUS_CODE" -eq 0 ] && echo "$PREVIOUS_FILES" | grep -q 'craftoria-production-batch.zip'; then
-                echo "$PREVIOUS_FILES"
-                PREVIOUS_READY=true
-                break
-              fi
-              if echo "$PREVIOUS_FILES" | grep -Eqi 'permission.*denied|forbidden|not authorized|access denied'; then
-                echo "::error::Previous Kaggle checkpoint is private to another account or inaccessible: $PREVIOUS_FILES"
-                exit 1
-              fi
-              echo "Previous checkpoint is not fully indexed yet ($attempt/60): $PREVIOUS_FILES"
-              sleep 10
-            done
-            if [ "$PREVIOUS_READY" != true ]; then
-              echo "::error::Previous Kaggle checkpoint did not expose craftoria-production-batch.zip within 10 minutes."
-              exit 1
-            fi
-          fi
+          node scripts/craftoria-agnes-production.mjs \
+            --job "$RUNNER_TEMP/craftoria-agnes-input/craftoria_job.json" \
+            --audio "$RUNNER_TEMP/craftoria-agnes-input/workshop-audio.wav" \
+            --output "$RUNNER_TEMP/craftoria-agnes-scenes"
 
-      - name: Prepare private Kaggle GPU kernel
-        run: |
-          mkdir -p "$RUNNER_TEMP/craftoria-kernel"
-          cp kaggle/craftoria-production.ipynb "$RUNNER_TEMP/craftoria-kernel/craftoria-production.ipynb"
-          node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          const sources = [process.env.KAGGLE_USERNAME + "/" + process.env.DATASET_SLUG];
-          if (process.env.PREVIOUS_BATCH_DATASET) sources.push(process.env.PREVIOUS_BATCH_DATASET);
-          const title = "CRAFTORIA Original AI Production " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
-          const slugify = value => value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-          if (slugify(title) !== process.env.KERNEL_SLUG) throw new Error("Kaggle kernel title slug does not match KERNEL_SLUG");
-          const metadata = {
-            id: process.env.KAGGLE_USERNAME + "/" + process.env.KERNEL_SLUG,
-            title,
-            code_file: "craftoria-production.ipynb",
-            language: "python",
-            kernel_type: "notebook",
-            is_private: true,
-            enable_gpu: true,
-            machine_shape: "NvidiaTeslaT4",
-            enable_internet: true,
-            dataset_sources: sources,
-            competition_sources: [],
-            kernel_sources: [],
-            model_sources: []
-          };
-          fs.writeFileSync(process.env.RUNNER_TEMP + "/craftoria-kernel/kernel-metadata.json", JSON.stringify(metadata, null, 2));
-          NODE
-          cat "$RUNNER_TEMP/craftoria-kernel/kernel-metadata.json"
-
-      - name: Submit original AI production to Kaggle GPU
-        working-directory: ${{ runner.temp }}/craftoria-kernel
+      - name: Render and validate the 4-minute master plus four Shorts
         run: |
           set -euo pipefail
-          # Explicitly request Kaggle's supported dual-T4 GPU pool; do not rely on account defaults.
-          PUSH_OUTPUT="$(kaggle kernels push -p . --accelerator NvidiaTeslaT4 2>&1)" || { echo "$PUSH_OUTPUT"; exit 1; }
-          echo "$PUSH_OUTPUT"
-          if echo "$PUSH_OUTPUT" | grep -Eqi 'not valid dataset sources|title does not resolve to the specified id'; then
-            echo "::error::Kaggle rejected the input dataset or canonical kernel slug. Refusing to wait on a broken kernel."
-            exit 1
-          fi
-          PUSH_URL="$(printf '%s' "$PUSH_OUTPUT" | grep -Eo 'https://www\.kaggle\.com/code/[^[:space:]]+' | tail -n 1 || true)"
-          if [ -z "$PUSH_URL" ]; then
-            echo "::error::Kaggle did not return the canonical notebook URL; refusing to poll an unverified kernel slug."
-            exit 1
-          fi
-          ACTUAL_KERNEL_SLUG="${PUSH_URL##*/}"
-          ACTUAL_KERNEL_SLUG="${ACTUAL_KERNEL_SLUG%%\?*}"
-          if [ "$ACTUAL_KERNEL_SLUG" != "$KERNEL_SLUG" ]; then
-            echo "::error::Kaggle canonical URL slug '$ACTUAL_KERNEL_SLUG' differs from KERNEL_SLUG '$KERNEL_SLUG'."
-            exit 1
-          fi
-          echo "Verified Kaggle notebook slug: $ACTUAL_KERNEL_SLUG"
-
-      - name: Wait for Kaggle production kernel
-        shell: bash
-        timeout-minutes: 350
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 350); do
-            set +e
-            status="$(kaggle kernels status "$KAGGLE_USERNAME/$KERNEL_SLUG" 2>&1)"
-            code=$?
-            set -e
-            echo "Kaggle production status ($attempt/350): $status"
-            if [ "$code" -ne 0 ]; then
-              if echo "$status" | grep -Eqi 'kernels\.get.*denied|permission.*denied|forbidden|access denied|not authorized'; then
-                echo "::error::Kaggle rejected access to the submitted kernel. Check that KAGGLE_USERNAME owns the API token, the kernel id matches its title slug, and the private input dataset is accessible. This is not retried because permission failures are not transient."
-                exit "$code"
-              fi
-              if [ "$attempt" -le 12 ] && echo "$status" | grep -Eqi 'not found|404|429|500|502|503|504|temporarily unavailable|timed out|connection reset'; then
-                sleep 60
-                continue
-              fi
-              echo "::error::Kaggle status command failed: $status"
-              exit "$code"
-            fi
-            if echo "$status" | grep -Eqi 'KernelWorkerStatus\.COMPLETE|\bcomplete\b'; then exit 0; fi
-            if echo "$status" | grep -Eqi 'KernelWorkerStatus\.(ERROR|CANCELLED)|\b(error|failed|cancelled)\b'; then
-              echo "::error::Kaggle production kernel failed: $status"
-              exit 1
-            fi
-            sleep 60
-          done
-          echo "::error::Kaggle production exceeded 350 minutes; output is incomplete and must not be published."
-          exit 1
-
-      - name: Download Kaggle production outputs and print kernel diagnostics
-        if: always()
-        continue-on-error: true
-        run: |
-          mkdir -p "$RUNNER_TEMP/craftoria-production-output"
-          kaggle kernels output "$KAGGLE_USERNAME/$KERNEL_SLUG" -p "$RUNNER_TEMP/craftoria-production-output" || true
-          echo "===== Downloaded Kaggle files ====="
-          find "$RUNNER_TEMP/craftoria-production-output" -maxdepth 4 -type f -printf '%p %s bytes\\n' | head -200
-          shopt -s nullglob globstar
-          for log in "$RUNNER_TEMP"/craftoria-production-output/*.log "$RUNNER_TEMP"/craftoria-production-output/**/*.log; do
-            echo "===== Kaggle kernel log: $log (last 500 lines) ====="
-            tail -n 500 "$log" || true
-          done
-
-      - name: Preserve Kaggle diagnostics on success or failure
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: craftoria-kaggle-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/craftoria-production-output/*.log
-            ${{ runner.temp }}/craftoria-production-output/*.txt
-            ${{ runner.temp }}/craftoria-production-output/*.json
-            ${{ runner.temp }}/craftoria-production-output/**/*.log
-            ${{ runner.temp }}/craftoria-production-output/**/*.txt
-            ${{ runner.temp }}/craftoria-production-output/**/*.json
-          retention-days: 7
-          if-no-files-found: warn
-
-      - name: Validate CRAFTORIA batch and detect full package
-        id: validate
-        if: success()
-        run: |
-          node --input-type=module <<'NODE'
-          import { appendFile } from "node:fs/promises";
-          import { validateCraftoriaBatch } from "./lib/craftoria-batch-validation.js";
-          const result = await validateCraftoriaBatch({
-            root: process.env.RUNNER_TEMP + "/craftoria-production-output"
-          });
-          await appendFile(process.env.GITHUB_OUTPUT,
-            "full=" + String(result.full) + "\n" +
-            "completed_scenes=" + String(result.completedScenes) + "\n" +
-            "next_scene_start=" + String(result.nextSceneStart) + "\n"
-          );
-          console.log("CRAFTORIA batch validated:", JSON.stringify(result));
-          if (!result.full) {
-            await appendFile(process.env.GITHUB_STEP_SUMMARY,
-              "### CRAFTORIA partial GPU batch\n" +
-              "Validated " + result.completedScenes + "/48 scenes. Next scene_start: " + result.nextSceneStart + ". Set scene_end to at most " + Math.min(48, result.nextSceneStart + 8) + " for the next batch. No video will be rendered or published. Use the private dataset ref produced below as previous_batch_dataset.\n"
-            );
-          }
-          NODE
-
-      - name: Install renderer dependencies
-        if: steps.validate.outputs.full == 'true'
-        run: npm install --no-package-lock --no-audit --no-fund
-
-      - name: Render and validate the 4-minute master plus four AI-selected Shorts
-        if: steps.validate.outputs.full == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP="$(find "$RUNNER_TEMP/craftoria-production-output" -type f -name craftoria-production-batch.zip -size +100k -print -quit)"
-          test -n "$ZIP" || { echo "::error::Production ZIP not found for rendering"; exit 1; }
-          INPUT="$RUNNER_TEMP/craftoria-render-input"
           OUTPUT="$RUNNER_TEMP/craftoria-ready-media"
-          mkdir -p "$INPUT" "$OUTPUT"
-          unzip -q "$ZIP" -d "$INPUT"
-          MANIFEST="$(find "$INPUT" -type f -name manifest.json -print -quit)"
-          test -n "$MANIFEST" || { echo "::error::AI manifest missing after extraction"; exit 1; }
-          node scripts/assemble-craftoria-package.mjs --manifest "$MANIFEST" --output "$OUTPUT" --work "$RUNNER_TEMP/craftoria-render-work"
+          mkdir -p "$OUTPUT"
+          node scripts/assemble-craftoria-package.mjs \
+            --manifest "$RUNNER_TEMP/craftoria-agnes-scenes/manifest.json" \
+            --output "$OUTPUT" \
+            --work "$RUNNER_TEMP/craftoria-render-work"
+          cp "$RUNNER_TEMP/craftoria-agnes-scenes/manifest.json" "$OUTPUT/manifest.json"
+          cp "$RUNNER_TEMP/craftoria-agnes-scenes/craftoria_job.json" "$OUTPUT/craftoria_job.json"
           test -s "$OUTPUT/craftoria-master.mp4"
           for n in 1 2 3 4; do test -s "$OUTPUT/craftoria-short-$n.mp4"; done
           test -s "$OUTPUT/craftoria-production.json"
 
-      - name: Upload rendered CRAFTORIA media package
-        if: steps.validate.outputs.full == 'true'
+      - name: Upload verified CRAFTORIA media package
         uses: actions/upload-artifact@v4
         with:
           name: craftoria-ready-media-${{ github.run_id }}
@@ -507,51 +164,13 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
-      - name: Persist private Kaggle production batch for future resume
-        if: always()
-        continue-on-error: true
-        env:
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
-        run: |
-          set -euo pipefail
-          ZIP="$(find "$RUNNER_TEMP/craftoria-production-output" -type f -name craftoria-production-batch.zip -size +100k -print -quit)"
-          if [ -z "$ZIP" ]; then
-            echo "No recoverable Kaggle batch archive was returned."
-            exit 0
-          fi
-          mkdir -p "$RUNNER_TEMP/craftoria-recovery-dataset"
-          cp "$ZIP" "$RUNNER_TEMP/craftoria-recovery-dataset/craftoria-production-batch.zip"
-          node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          const slug = "craftoria-production-output-" + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
-          const title = "CRAFTORIA Production Output " + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
-          const slugify = value => value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-          if (slugify(title) !== slug) throw new Error("Kaggle recovery dataset title slug does not match its dataset id");
-          const metadata = {
-            title,
-            id: process.env.KAGGLE_USERNAME + "/" + slug,
-            licenses: [{ name: "CC0-1.0" }],
-            isPrivate: true
-          };
-          fs.writeFileSync(process.env.RUNNER_TEMP + "/craftoria-recovery-dataset/dataset-metadata.json", JSON.stringify(metadata, null, 2));
-          fs.writeFileSync(process.env.GITHUB_OUTPUT, "dataset_ref=" + metadata.id + "\n", { flag: "a" });
-          NODE
-          cd "$RUNNER_TEMP/craftoria-recovery-dataset"
-          kaggle datasets create -p . --dir-mode zip
-          echo "### Private Kaggle production dataset" >> "$GITHUB_STEP_SUMMARY"
-          echo "Dataset ref: $KAGGLE_USERNAME/craftoria-production-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
-          echo "Pass this ref as previous_batch_dataset on a later run to restore generated scenes." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload production artifact (including partial recovery archive)
+      - name: Preserve Agnes diagnostics and generated scene checkpoint
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: craftoria-production-${{ github.run_id }}
+          name: craftoria-agnes-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/craftoria-production-output/craftoria-production-batch.zip
-            ${{ runner.temp }}/craftoria-production-output/**/craftoria-production-batch.zip
-            ${{ runner.temp }}/craftoria-production-output/**/production-report.json
-            ${{ runner.temp }}/craftoria-production-output/**/manifest.json
+            ${{ runner.temp }}/craftoria-agnes-scenes/scene-checkpoint.json
+            ${{ runner.temp }}/craftoria-agnes-scenes/manifest.json
           retention-days: 7
           if-no-files-found: ignore
