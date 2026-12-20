@@ -79,7 +79,8 @@ test("CRAFTORIA production workflow creates a private Kaggle input dataset and n
   assert.match(workflow,/required files are not indexed yet/);
   assert.match(workflow,/KERNEL_SLUG: craftoria-original-ai-production-/);
   assert.match(workflow,/const title = "CRAFTORIA Original AI Production "/);
-  assert.match(workflow,/PUSH_OUTPUT="\$\(kaggle kernels push -p \. 2>&1\)"/);
+  assert.match(workflow,/PUSH_OUTPUT="\$\(kaggle kernels push -p \. --accelerator NvidiaTeslaT4 2>&1\)"/);
+  assert.match(workflow,/machine_shape: "NvidiaTeslaT4"/);
   assert.match(workflow,/slugify\(title\) !== process\.env\.DATASET_SLUG/);
   assert.match(workflow,/slugify\(title\) !== process\.env\.KERNEL_SLUG/);
   assert.match(workflow,/slugify\(title\) !== slug/);
