@@ -59,7 +59,7 @@ jobs:
         run: |
           test -n "$AGNES_API_KEY" || { echo "::error::AGNES_API_KEY is missing. Create a free Agnes API key and add it to GitHub Actions secrets."; exit 1; }
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET secret is missing"; exit 1; }
-          echo "Agnes API key is present; no Kaggle credentials, datasets, notebooks or GPU queue are used."
+          echo "Agnes API key is present; production runs through the hosted video API without notebook GPU allocation."
 
       - name: Select a fresh daily CRAFTORIA workshop topic
         if: github.event_name == 'schedule'
