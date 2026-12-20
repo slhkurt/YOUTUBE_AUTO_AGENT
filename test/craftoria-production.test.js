@@ -57,7 +57,7 @@ test("CRAFTORIA Agnes runner validates generated vertical clips and records resu
   const script=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
   assert.match(script,/48 scene prompts/);
   assert.match(script,/65000/);
-  assert.match(script,/duration < 4\.5/);
+  assert.match(script,/duration < 4\.8/);
   assert.match(script,/width \/ height - 9 \/ 16/);
   assert.match(script,/sha256/);
   assert.match(script,/failed|error|cancelled/);
