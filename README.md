@@ -1,6 +1,6 @@
 # CRAFTORIA Automation
 
-A zero-budget-first YouTube workflow for CRAFTORIA. Original vertical AI scenes are generated through the hosted Agnes Video API; the production workflow no longer depends on Kaggle notebooks, Kaggle datasets or a rented GPU queue.
+A zero-budget-first YouTube workflow for CRAFTORIA. Original vertical AI scenes are generated through the hosted Agnes Video API; the production workflow no longer depends on an external notebook GPU queue.
 
 **Brand:** CRAFTORIA — NO FACE. NO WORDS. JUST CRAFT.
 
@@ -30,7 +30,7 @@ The daily cloud worker only starts when a successful production run for the curr
 - Web panel/API: React + Vite + Vercel.
 - Database and job state: Supabase.
 - Script and metadata: existing configured AI text service with validated fallback.
-- Video generation: Agnes Video 2.5 Flash API; no Kaggle GPU or notebook dependency.
+- Video generation: Agnes Video 2.5 Flash API; no external notebook GPU dependency.
 - Rendering/audio handling: FFmpeg on GitHub-hosted runners.
 - Worker/retries: GitHub Actions; no Termux dependency.
 - Publishing: YouTube Data API v3 + OAuth 2.0.
