@@ -254,6 +254,13 @@ jobs:
             });
             process.exit(0);
           }
+          const response = await fetch(base + "/actions/workflows/cloud-runner.yml/runs?per_page=100", { headers });
+          if (!response.ok) throw new Error("Günlük worker çalışmaları okunamadı: HTTP " + response.status);
+          const { workflow_runs = [] } = await response.json();
+          const localDay = value => new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit"
+          }).format(new Date(value));
+          const today = localDay(new Date());
           const productionResponse = await fetch(base + "/actions/workflows/craftoria-production.yml/runs?status=success&per_page=100", { headers });
           if (!productionResponse.ok) throw new Error("CRAFTORIA üretim çalışmaları okunamadı: HTTP " + productionResponse.status);
           const { workflow_runs: productionRuns = [] } = await productionResponse.json();
@@ -286,13 +293,6 @@ jobs:
             process.exit(0);
           }
           console.log("Bugünün doğrulanmış CRAFTORIA paketi bulundu; worker kontrolü devam ediyor:", readyProductionRun);
-          const response = await fetch(base + "/actions/workflows/cloud-runner.yml/runs?per_page=100", { headers });
-          if (!response.ok) throw new Error("Günlük worker çalışmaları okunamadı: HTTP " + response.status);
-          const { workflow_runs = [] } = await response.json();
-          const localDay = value => new Intl.DateTimeFormat("en-CA", {
-            timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit"
-          }).format(new Date(value));
-          const today = localDay(new Date());
           const clock = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
             timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
           }).formatToParts(new Date()).filter(part => part.type !== "literal").map(part => [part.type, part.value]));
