@@ -1,0 +1,42 @@
+name: CRAFTORIA Agnes API smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: craftoria-agnes-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
+      AGNES_BASE_URL: https://apihub.agnes-ai.com/v1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Verify Agnes API key exists
+        run: |
+          test -n "$AGNES_API_KEY" || { echo "::error::Add AGNES_API_KEY to repository Actions secrets before running this test."; exit 1; }
+      - name: Generate and validate one 5-second vertical AI clip
+        run: node scripts/craftoria-agnes-smoke.mjs
+      - name: Save smoke-test result
+        uses: actions/upload-artifact@v4
+        with:
+          name: craftoria-agnes-smoke-${{ github.run_id }}
+          path: smoke-output/
+          retention-days: 7
+          if-no-files-found: error
