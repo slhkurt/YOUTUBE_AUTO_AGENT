@@ -23,21 +23,8 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install
-      - name: Validate Kaggle notebook JSON and Python syntax
-        run: |
-          python3 - <<'PY'
-          import ast, json
-          from pathlib import Path
-          path = Path("kaggle/craftoria-production.ipynb")
-          notebook = json.loads(path.read_text(encoding="utf-8"))
-          assert notebook.get("nbformat") == 4
-          cells = [cell for cell in notebook.get("cells", []) if cell.get("cell_type") == "code"]
-          assert len(cells) >= 2, "Expected installer and production code cells"
-          for index, cell in enumerate(cells, 1):
-              source = "".join(cell.get("source", []))
-              ast.parse(source, filename=f"{path}:cell-{index}")
-          print(f"Validated {len(cells)} Kaggle Python cells.")
-          PY
+      - name: Validate Agnes AI production runner
+        run: node --check scripts/craftoria-agnes-production.mjs
       - name: Check JavaScript and shell syntax
         run: npm run check
       - name: Run unit tests
