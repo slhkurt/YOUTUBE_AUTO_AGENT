@@ -72,8 +72,47 @@ jobs:
           await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\npipeline_ready=true\n"));
           console.log("CRAFTORIA hattı açık; otomatik herkese açık yayın hazır.");
           NODE
+      - name: Verify today's fresh CRAFTORIA production artifact
+        id: package
+        if: steps.automation.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node --input-type=module <<'NODE'
+          const headers = {
+            Authorization: "Bearer " + process.env.GH_TOKEN,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"
+          };
+          const base = "https://api.github.com/repos/" + process.env.GITHUB_REPOSITORY;
+          const localDay = value => new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit"
+          }).format(new Date(value));
+          const today = localDay(new Date());
+          const response = await fetch(base + "/actions/workflows/craftoria-production.yml/runs?status=success&per_page=100", { headers });
+          if (!response.ok) throw new Error("CRAFTORIA production run listesi okunamadı: HTTP " + response.status);
+          const { workflow_runs = [] } = await response.json();
+          let selected = "";
+          for (const run of workflow_runs) {
+            if (run.path !== ".github/workflows/craftoria-production.yml" || run.conclusion !== "success" || localDay(run.created_at) !== today) continue;
+            const artifactResponse = await fetch(base + "/actions/runs/" + run.id + "/artifacts?per_page=100", { headers });
+            if (!artifactResponse.ok) continue;
+            const { artifacts = [] } = await artifactResponse.json();
+            if (artifacts.some(item => item.name === "craftoria-ready-media-" + run.id && !item.expired)) {
+              selected = String(run.id);
+              break;
+            }
+          }
+          const ready = Boolean(selected);
+          await import("node:fs/promises").then(({ appendFile }) =>
+            appendFile(process.env.GITHUB_OUTPUT, "ready=" + ready + "\npackage_run_id=" + selected + "\n")
+          );
+          if (ready) console.log("Bugünün doğrulanmış CRAFTORIA paketi hazır:", selected);
+          else console.log("CRAFTORIA güvenli biçimde atlandı: Bugüne ait başarılı AI üretim paketi yok; yayın işçisi başlatılmayacak.");
+          NODE
       - name: Install video tools
-        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker) && steps.package.outputs.ready == 'true'
         run: |
           for attempt in 1 2 3; do
             sudo apt-get update && break
@@ -84,7 +123,7 @@ jobs:
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
       - name: Install application dependencies
-        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker) && steps.package.outputs.ready == 'true'
         run: |
           for attempt in 1 2 3; do
             npm install --omit=dev && exit 0
@@ -95,22 +134,22 @@ jobs:
           done
           exit 1
       - name: Verify code and caption regression tests
-        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker) && steps.package.outputs.ready == 'true'
         run: |
           npm run check
           npm test
       - name: Verify AI video pipeline package handoff is configured
-        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker) && steps.package.outputs.ready == 'true'
         run: |
           test -n "$GH_TOKEN" || { echo "::error::GitHub artifact read token is missing"; exit 1; }
           test -n "$GITHUB_REPOSITORY" || { echo "::error::GitHub repository context is missing"; exit 1; }
       - name: Validate worker configuration
-        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker) && steps.package.outputs.ready == 'true'
         run: |
           test -n "$APP_BASE_URL"
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET GitHub Actions secret eksik"; exit 1; }
       - name: Run cloud worker
-        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker)
+        if: steps.automation.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_worker) && steps.package.outputs.ready == 'true'
         env:
           CRAFTORIA_PIPELINE_READY: ${{ steps.automation.outputs.pipeline_ready }}
         timeout-minutes: 110
