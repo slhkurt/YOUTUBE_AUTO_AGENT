@@ -58,7 +58,7 @@ test("CRAFTORIA production workflow renders and retains a validated master plus 
   assert.match(workflow,/overwrite: true/);
   const recoveryStep=workflow.indexOf("Preserve Agnes diagnostics and generated scene checkpoint");
   assert.ok(recoveryStep>=0);
-  assert.ok(workflow.indexOf("continue-on-error: true",recoveryStep)>recoveryStep);
+  assert.ok(workflow.indexOf("if: always()",recoveryStep)>recoveryStep);
   assert.match(workflow,/AGNES_API_KEY/);
   assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets/i);
 });
