@@ -1,7 +1,13 @@
 name: CRAFTORIA Agnes API smoke test
+# One safe five-second provider check before the 48-scene production batch.
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/craftoria-agnes-smoke.yml
+      - scripts/craftoria-agnes-smoke.mjs
 
 permissions:
   contents: read
@@ -12,6 +18,7 @@ concurrency:
 
 jobs:
   smoke:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[agnes-smoke]'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
