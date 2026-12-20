@@ -72,7 +72,7 @@ test("CRAFTORIA ready package rejects altered video bytes", async () => {
   }
 });
 
-test("CRAFTORIA ready package rejects a job brief from another Kaggle run", async () => {
+test("CRAFTORIA ready package rejects a job brief from a different production run", async () => {
   const data = await fixture();
   try {
     data.job.package_run_id = "different-run";
