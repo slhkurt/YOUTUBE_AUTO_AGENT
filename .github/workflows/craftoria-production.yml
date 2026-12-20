@@ -1,5 +1,5 @@
 name: CRAFTORIA original AI production (Kaggle)
-# CRAFTORIA full 48-scene AI production; daily fresh projects and partial-only checkpoint recovery
+# CRAFTORIA full 48-scene AI production on explicit dual-T4; daily fresh projects and partial-only checkpoint recovery
 
 on:
   schedule:
