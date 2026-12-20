@@ -346,6 +346,7 @@ jobs:
             kernel_type: "notebook",
             is_private: true,
             enable_gpu: true,
+            machine_shape: "NvidiaTeslaT4",
             enable_internet: true,
             dataset_sources: sources,
             competition_sources: [],
@@ -360,7 +361,8 @@ jobs:
         working-directory: ${{ runner.temp }}/craftoria-kernel
         run: |
           set -euo pipefail
-          PUSH_OUTPUT="$(kaggle kernels push -p . 2>&1)" || { echo "$PUSH_OUTPUT"; exit 1; }
+          # Explicitly request Kaggle's supported dual-T4 GPU pool; do not rely on account defaults.
+          PUSH_OUTPUT="$(kaggle kernels push -p . --accelerator NvidiaTeslaT4 2>&1)" || { echo "$PUSH_OUTPUT"; exit 1; }
           echo "$PUSH_OUTPUT"
           if echo "$PUSH_OUTPUT" | grep -Eqi 'not valid dataset sources|title does not resolve to the specified id'; then
             echo "::error::Kaggle rejected the input dataset or canonical kernel slug. Refusing to wait on a broken kernel."
