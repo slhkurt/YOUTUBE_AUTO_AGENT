@@ -1,5 +1,5 @@
 name: CRAFTORIA original AI production (Agnes)
-# Kaggle-free production: Agnes AI 2.5 Flash generates 48 native 5-second vertical clips.
+# Cloud production: Agnes AI 2.5 Flash generates 48 native 5-second vertical clips.
 
 on:
   schedule:
