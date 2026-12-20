@@ -1,68 +1,56 @@
 # CRAFTORIA Automation
 
-A zero-budget-first YouTube workflow for CRAFTORIA. Original AI scene generation is being validated on free Kaggle GPU sessions before production uploads are enabled.
+A zero-budget-first YouTube workflow for CRAFTORIA. Original vertical AI scenes are generated through the hosted Agnes Video API; the production workflow no longer depends on Kaggle notebooks, Kaggle datasets or a rented GPU queue.
 
 **Brand:** CRAFTORIA — NO FACE. NO WORDS. JUST CRAFT.
 
 ## Content rules
 - Workshop crafts only: woodworking, metalworking/forging, restoration/repair, DIY and upcycling.
-- No face, presenter, voiceover, robotic narration, subtitles or burned-in captions.
-- Prefer authentic workshop/tool Foley. The current Wan smoke test is silent and is not publishable.
+- No faces, presenter, voiceover, robotic narration, subtitles or burned-in captions.
+- Use authentic, appropriately licensed workshop/tool Foley.
 - One coherent project per main video; avoid unrelated stock-scene montages.
-- Vertical 9:16 output. A 4-minute vertical main video is a regular YouTube video, not a Short. Follow-up Shorts are vertical and 60 seconds each.
+- Vertical 9:16 output. The 4-minute main video is a regular YouTube video; follow-up Shorts are 60 seconds each.
 - English-first metadata for an international audience.
 
 ## Intended publishing cycle
 - Day 1: one 4-minute main workshop video, planned for 19:00 Europe/Istanbul.
 - Day 2: four 60-second clips from that exact main-video master, planned for 12:00, 15:00, 18:00 and 21:00.
-- Repeat with rotating woodworking, metalworking, restoration/repair and upcycling projects.
-
-The renderer now requires four AI-selected 60-second highlight ranges (starts at least 30 seconds apart) with a hook for each Short; it no longer accepts arbitrary fixed 0/60/120/180 slices. The AI scene-generation stage still must supply and validate those highlight choices before production can be enabled. The source master and derivative clips remain linked to the same project.
+- Rotate woodworking, metalworking, restoration/repair and upcycling projects.
 
 ## AI generation and quality gates
-The free GPU experiment uses Wan 2.1 T2V 1.3B. `kaggle/craftoria-production.ipynb` and the manual `CRAFTORIA original AI production (Kaggle)` workflow connect a generated 48-scene brief, CC0 workshop audio, private Kaggle input dataset, GPU kernel, manifest/checksum validation and a 7-day GitHub artifact. This production workflow is still a manual validation path; it does not upload to YouTube or automatically feed the daily worker. The fast smoke notebook remains in kaggle/craftoria-ai-scene-smoke.ipynb. The fast smoke test generates approximately one second at 320×576, 17 frames and 8 inference steps. It is a compatibility/performance check, not a publishable sample. First-run model downloads can still take several gigabytes and are independent of generation steps.
+The active production provider is **Agnes Video 2.5 Flash** through `POST /v1/videos`. The workflow requests 48 separate native 5-second clips at 720P and 9:16, then polls each task by `video_id`. Each downloaded scene is checked for file size, duration, portrait aspect ratio and SHA-256. The API's current free-access offer is subject to fair-use quotas, service capacity and model availability; it is not an unlimited or guaranteed permanent free tier.
 
-A successful smoke test must produce a valid MP4 and JSON report. A separate quality test must then validate longer clips, hand/tool anatomy, motion continuity, flicker, resolution, frame consistency and generation time. The smoke output is silent; an authentic, rights-safe ASMR audio plan remains required.
+A free Agnes API key is required in the GitHub Actions repository secret `AGNES_API_KEY`. Keep it private; never commit it to source code. The workflow also uses the existing `AUTOMATION_SECRET` to request the protected CRAFTORIA brief and verified CC0 workshop audio.
 
-The assembly module validates exactly 48 original portrait AI scenes (each 4–6 seconds, totaling 240 seconds), verifies every scene file and duration, requires a continuous 239+ second commercially usable workshop recording with attribution, normalizes and joins scenes to 720×1280/30 fps, and checks the final video/audio streams. The production workflow stamps each ready-media artifact with its source GitHub run ID. The cloud worker downloads the exact artifact recorded in the long-video job (or the latest successful package for a new long-video job), verifies SHA-256 checksums, all five media files, 9:16 aspect ratio, audio streams and durations, then uploads only the verified master or its four pre-rendered Shorts. Shorts must use the same package run ID as their source long video; a mismatch stops the worker before upload. Each production package can be attached to only one long-video job, preventing accidental duplicate uploads on later cycles. The API exposes one explicit CRAFTORIA_PIPELINE_READY gate, and the cloud worker receives that value only from the authenticated status endpoint; keep the Vercel Production variable false until a real 48-scene package has passed this workflow and the YouTube OAuth connection is renewed. The production workflow still does not upload to YouTube itself. It now feeds the daily worker through a seven-day GitHub Actions artifact handoff. It rejects short looping audio and invalid/overlapping Shorts plans. This is a tested assembly contract, not proof that Kaggle has generated the required scene pack.
+The FFmpeg renderer validates exactly 48 original portrait AI scenes (about five seconds each, totaling 240 seconds), verifies scene checksums, requires a continuous 239+ second commercially usable workshop recording with attribution, joins scenes to 720×1280/30 fps and checks the final video/audio streams. It creates one 4-minute master and four 60-second Shorts using the AI-selected highlight windows. The production workflow uploads a seven-day GitHub Actions artifact named `craftoria-ready-media-<run-id>`.
 
-Before production is enabled, the complete pipeline must provide:
-- Repeatable original AI scenes, not downloaded stock footage.
-- Enough coherent footage for a 4-minute 9:16 master.
-- Authentic or appropriately licensed workshop sound.
-- Scene-level resume, checkpointing and reliable artifact transfer across GitHub/Kaggle.
-- Reliable rendering, audio/video stream checks, metadata validation and thumbnails.
-- Four distinct Shorts selected from the master, not arbitrary consecutive slices.
-- YouTube upload/processing validation, OAuth renewal and schedule reconciliation.
-- An end-to-end dry run with no public upload.
+The daily cloud worker only starts when a successful production run for the current Istanbul calendar day has produced that exact artifact. It rejects stale packages, revalidates SHA-256 and media properties, and uploads only the verified master or its four pre-rendered Shorts. A failed or missing production package safely blocks publishing; it never falls back to yesterday's media.
 
 ## Architecture
 - Web panel/API: React + Vite + Vercel.
 - Database and job state: Supabase.
-- Metadata: existing configured AI text service.
-- AI video proof-of-concept: Wan 2.1 T2V 1.3B on Kaggle free GPU quota.
-- Rendering/audio handling: FFmpeg.
+- Script and metadata: existing configured AI text service with validated fallback.
+- Video generation: Agnes Video 2.5 Flash API; no Kaggle GPU or notebook dependency.
+- Rendering/audio handling: FFmpeg on GitHub-hosted runners.
 - Worker/retries: GitHub Actions; no Termux dependency.
 - Publishing: YouTube Data API v3 + OAuth 2.0.
 
-Kaggle GPU quota and availability are account-dependent and not unlimited. No paid video-generation provider is connected. TinyFish is not used.
+## Required setup and current limitation
+1. Create a free Agnes account at https://platform.agnes-ai.com/ and request an API key.
+2. In GitHub: repository **Settings → Secrets and variables → Actions → New repository secret**.
+3. Set the secret name to `AGNES_API_KEY` and paste the key as its value.
+4. Keep the existing `AUTOMATION_SECRET` and YouTube OAuth connection intact.
+5. Run the manual CRAFTORIA production workflow once the secret exists. Verify the 48-scene artifact before relying on scheduled public releases.
+
+The automation settings are enabled, but no new Agnes-generated production package or public release is claimed until the full API generation, rendering, artifact handoff and YouTube processing checks succeed. Agnes free quotas and model promotions can change. No paid video service is part of this workflow. TinyFish is not used.
 
 ## Safety and schedule
-- Production automation is intentionally disabled in Supabase (enabled=false).
-- The API production pipeline gate is intentionally false until original AI scene generation is integrated and verified.
-- GitHub scheduled/recovery workers must remain unable to publish while either gate is false.
-- Public uploads are not enabled merely because a one-second smoke test succeeds.
-- Google OAuth must be renewed from the management panel before analytics/upload workflows can be validated.
+- Public publishing remains gated on a fresh, successful, current-day production artifact.
+- The worker cannot publish while the provider has not generated and validated the current day's media package.
+- A successful build or unit-test run is not proof that video generation or YouTube upload succeeded.
 - No views, subscribers or revenue are guaranteed.
 
-## Kaggle GitHub Actions setup
-1. Create a Kaggle API key in Kaggle Account Settings → API.
-2. Add repository Actions secrets KAGGLE_USERNAME and KAGGLE_KEY.
-3. Run Actions → CRAFTORIA free Kaggle AI scene smoke test → Run workflow.
-4. Each run uses its own private kernel slug to prevent overlapping tests overwriting one another.
-5. A successful run downloads MP4/JSON and stores a GitHub artifact for 7 days. It never uploads to YouTube.
-
 ## Verification
-Run npm install, npm run check, npm test and npm run build.
+Run `npm install`, `npm run check`, `npm test` and `npm run build`.
 
-Do not enable the production worker until every gate above has passed.
+Never mark production ready based on a smoke test alone; verify all 48 scenes, the 4-minute master, all four Shorts, artifact freshness and YouTube processing.
