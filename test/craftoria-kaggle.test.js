@@ -248,3 +248,20 @@ test("CRAFTORIA test upload is private, channel-verified, and does not enable sc
   assert.match(api,/b\.testOnly!==true/);
   assert.match(api,/YouTube kanal sahipliği doğrulanamadı/);
 });
+
+test("CRAFTORIA worker only installs and uploads after today's verified production artifact exists",()=>{
+  const worker=fs.readFileSync(new URL("../.github/workflows/cloud-runner.yml",import.meta.url),"utf8");
+  assert.match(worker,/Verify today's fresh CRAFTORIA production artifact/);
+  assert.match(worker,/status=success&per_page=100/);
+  assert.match(worker,/craftoria-ready-media-/);
+  assert.match(worker,/steps\.package\.outputs\.ready == 'true'/);
+  assert.match(worker,/Bugüne ait başarılı AI üretim paketi yok/);
+});
+test("CRAFTORIA watchdog does not dispatch workers while today's AI package is missing or production is queued",()=>{
+  const recovery=fs.readFileSync(new URL("../.github/workflows/recovery.yml",import.meta.url),"utf8");
+  assert.match(recovery,/productionResponse/);
+  assert.match(recovery,/activeToday/);
+  assert.match(recovery,/Bugünün AI üretimi hâlâ çalışıyor\/kuyrukta/);
+  assert.match(recovery,/if \(!readyProductionRun\)/);
+  assert.match(recovery,/process\.exit\(0\)/);
+});
