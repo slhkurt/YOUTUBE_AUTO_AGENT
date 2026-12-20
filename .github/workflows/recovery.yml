@@ -254,6 +254,38 @@ jobs:
             });
             process.exit(0);
           }
+          const productionResponse = await fetch(base + "/actions/workflows/craftoria-production.yml/runs?status=success&per_page=100", { headers });
+          if (!productionResponse.ok) throw new Error("CRAFTORIA üretim çalışmaları okunamadı: HTTP " + productionResponse.status);
+          const { workflow_runs: productionRuns = [] } = await productionResponse.json();
+          let readyProductionRun = "";
+          for (const run of productionRuns) {
+            if (run.path !== ".github/workflows/craftoria-production.yml" || run.conclusion !== "success" || localDay(run.created_at) !== today) continue;
+            const artifactResponse = await fetch(base + "/actions/runs/" + run.id + "/artifacts?per_page=100", { headers });
+            if (!artifactResponse.ok) continue;
+            const { artifacts = [] } = await artifactResponse.json();
+            if (artifacts.some(item => item.name === "craftoria-ready-media-" + run.id && !item.expired)) {
+              readyProductionRun = String(run.id);
+              break;
+            }
+          }
+          if (!readyProductionRun) {
+            const activeProduction = await fetch(base + "/actions/workflows/craftoria-production.yml/runs?per_page=100", { headers });
+            if (activeProduction.ok) {
+              const { workflow_runs: activeRuns = [] } = await activeProduction.json();
+              const activeToday = activeRuns.some(run =>
+                run.path === ".github/workflows/craftoria-production.yml" &&
+                localDay(run.created_at) === today &&
+                ["queued", "in_progress"].includes(run.status)
+              );
+              console.log(activeToday
+                ? "Bugünün AI üretimi hâlâ çalışıyor/kuyrukta; gereksiz yayın işçisi başlatılmadı."
+                : "Bugüne ait doğrulanmış AI üretim paketi yok; yayın işçisi beklemede. Eski paketle yayın yapılmayacak.");
+            } else {
+              console.log("Bugüne ait doğrulanmış AI üretim paketi yok; yayın işçisi beklemede.");
+            }
+            process.exit(0);
+          }
+          console.log("Bugünün doğrulanmış CRAFTORIA paketi bulundu; worker kontrolü devam ediyor:", readyProductionRun);
           const response = await fetch(base + "/actions/workflows/cloud-runner.yml/runs?per_page=100", { headers });
           if (!response.ok) throw new Error("Günlük worker çalışmaları okunamadı: HTTP " + response.status);
           const { workflow_runs = [] } = await response.json();
