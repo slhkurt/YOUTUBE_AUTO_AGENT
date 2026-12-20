@@ -147,3 +147,15 @@ test("CRAFTORIA watchdog does not dispatch workers while today's AI package is m
   assert.match(recovery,/if \(!readyProductionRun\)/);
   assert.match(recovery,/process\.exit\(0\)/);
 });
+
+test("CRAFTORIA has a manual one-clip Agnes API smoke test before full production",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-agnes-smoke.yml",import.meta.url),"utf8");
+  const script=fs.readFileSync(new URL("../scripts/craftoria-agnes-smoke.mjs",import.meta.url),"utf8");
+  assert.match(workflow,/workflow_dispatch/);
+  assert.match(workflow,/AGNES_API_KEY/);
+  assert.match(workflow,/craftoria-agnes-smoke-/);
+  assert.match(script,/agnes-video-2\.5-flash/);
+  assert.match(script,/seconds: "5"/);
+  assert.match(script,/aspect_ratio: "9:16"/);
+  assert.match(script,/duration < 4\.8/);
+});
