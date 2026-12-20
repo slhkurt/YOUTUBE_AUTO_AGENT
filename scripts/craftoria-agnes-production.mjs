@@ -89,10 +89,10 @@ async function generateOne(prompt, index, outputFile, apiKey) {
   const probe = JSON.parse(probeRaw), stream = (probe.streams || []).find(item => item.codec_type === "video");
   const duration = Number(probe.format?.duration || 0);
   const width = Number(stream?.width || 0), height = Number(stream?.height || 0);
-  if (!stream || duration < 4.5 || duration > 5.6 || !height || Math.abs(width / height - 9 / 16) > 0.03) {
+  if (!stream || duration < 4.8 || duration > 5.2 || !height || Math.abs(width / height - 9 / 16) > 0.03) {
     throw new Error("Agnes scene " + index + " failed media validation: " + JSON.stringify({ duration, width, height, bytes: stat.size }));
   }
-  return { file: path.basename(outputFile), duration_seconds: duration, prompt, sha256: await hash(outputFile) };
+  return { file: path.basename(outputFile), duration_seconds: 5, prompt, sha256: await hash(outputFile) };
 }
 
 const arg = name => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1] : ""; };
@@ -116,9 +116,9 @@ for (let i = 0; i < job.ai_scene_prompts.length; i++) {
   const prompt = String(job.ai_scene_prompts[i] || "").trim();
   if (prompt.length < 20 || !/no faces?/i.test(prompt) || !/no text/i.test(prompt)) throw new Error("CRAFTORIA scene prompt " + (i + 1) + " is missing no-face/no-text safety constraints.");
   const file = path.join(outputDir, "scenes", "scene-" + String(i + 1).padStart(3, "0") + ".mp4");
+  lastSubmissionAt = Date.now();
   const scene = await generateOne(prompt, i + 1, file, apiKey);
   scenes.push(scene);
-  lastSubmissionAt = Date.now();
   await fs.writeFile(path.join(outputDir, "scene-checkpoint.json"), JSON.stringify({ completed: scenes.length, total: 48, scenes }, null, 2));
   console.log("Validated AI scene:", scenes.length + "/48", scene.duration_seconds.toFixed(2) + "s", scene.sha256);
 }
