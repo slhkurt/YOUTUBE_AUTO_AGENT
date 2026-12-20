@@ -118,7 +118,7 @@ test("CRAFTORIA daily worker rejects stale production packages from another cale
 test("CRAFTORIA Agnes runner validates generated vertical clips and records resumable diagnostics",()=>{
   const script=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
   assert.match(script,/48 scene prompts/);
-  assert.match(script,/65\s*\*\s*1000/);
+  assert.match(script,/65000/);
   assert.match(script,/duration < 4\.5/);
   assert.match(script,/width \/ height - 9 \/ 16/);
   assert.match(script,/sha256/);
@@ -183,13 +183,12 @@ test("CRAFTORIA private YouTube smoke upload remains an explicit manual test aft
   assert.match(workflow,/node scripts\/craftoria-test-upload\.mjs/);
   assert.match(workflow,/No complete 48-scene/);
 });
-test("CRAFTORIA production runs daily and only resumes incomplete scene checkpoints",()=>{
+test("CRAFTORIA Agnes production runs daily without Kaggle checkpoints",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(workflow,/schedule:[\s\S]*cron: "0 0 \* \* \*"/);
-  assert.match(workflow,/github\.event_name == 'schedule'/);
-  assert.match(workflow,/sceneCount > 0 && sceneCount < 48/);
-  assert.match(workflow,/Ignoring complete or invalid checkpoint/);
-  assert.match(workflow,/Select a fresh daily CRAFTORIA workshop topic/);
+  assert.match(workflow,/Generate 48 original vertical AI scenes with Agnes/);
+  assert.match(workflow,/AGNES_API_KEY/);
+  assert.doesNotMatch(workflow,/kaggle/i);
 });
 test("CRAFTORIA test upload is private, channel-verified, and does not enable scheduled publishing",()=>{
   const script=fs.readFileSync(new URL("../scripts/craftoria-test-upload.mjs",import.meta.url),"utf8");
