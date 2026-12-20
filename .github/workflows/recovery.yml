@@ -28,6 +28,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Cancel any already-running retired Kaggle GPU production
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cancel-kaggle]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: |
+          node --input-type=module <<'NODE'
+          const base = "https://api.github.com/repos/" + process.env.GH_REPOSITORY;
+          const headers = {
+            Authorization: "Bearer " + process.env.GH_TOKEN,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"
+          };
+          const response = await fetch(base + "/actions/runs?per_page=100", { headers });
+          if (!response.ok) throw new Error("GitHub Actions run list failed: HTTP " + response.status);
+          const { workflow_runs = [] } = await response.json();
+          const legacy = workflow_runs.filter(run =>
+            run.path === ".github/workflows/craftoria-production.yml" &&
+            /Kaggle/i.test(String(run.name || "")) &&
+            ["queued", "in_progress"].includes(run.status)
+          );
+          for (const run of legacy) {
+            const cancel = await fetch(base + "/actions/runs/" + run.id + "/cancel", { method: "POST", headers });
+            if (!cancel.ok && cancel.status !== 409) {
+              throw new Error("Could not cancel retired Kaggle run " + run.id + ": HTTP " + cancel.status);
+            }
+            console.log("Retired Kaggle GPU run cancellation requested:", run.id, run.name, cancel.status);
+          }
+          if (!legacy.length) console.log("No active retired Kaggle GPU production runs remain.");
+          NODE
       - name: Preflight production API and CRAFTORIA automation
         continue-on-error: true
         env:
