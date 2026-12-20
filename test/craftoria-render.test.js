@@ -54,12 +54,12 @@ test("CRAFTORIA production workflow renders and retains a validated master plus 
   assert.match(workflow,/craftoria-ready-media-/);
   assert.match(workflow,/craftoria-short-4\.mp4/);
   assert.match(workflow,/craftoria-production\.json/);
-  assert.match(workflow,/if: success\(\)/);
+  assert.match(workflow,/Generate 48 original vertical AI scenes with Agnes/);
   assert.match(workflow,/overwrite: true/);
-  const recoveryStep=workflow.indexOf("Persist private Kaggle production batch");
+  const recoveryStep=workflow.indexOf("Preserve Agnes diagnostics and generated scene checkpoint");
   assert.ok(recoveryStep>=0);
   assert.ok(workflow.indexOf("continue-on-error: true",recoveryStep)>recoveryStep);
-  assert.match(workflow,/steps\.validate\.outputs\.full == 'true'/);
+  assert.match(workflow,/AGNES_API_KEY/);\n  assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets/i);
 });
 
 test("CRAFTORIA API and cloud worker share explicit readiness and package handoff gates",()=>{
