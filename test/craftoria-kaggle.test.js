@@ -56,42 +56,19 @@ test("CRAFTORIA production notebook describes resumable 48-scene original AI gen
   assert.match(source,/youtube/i);
 });
 
-test("CRAFTORIA production workflow creates a private Kaggle input dataset and never publishes",()=>{
+test("CRAFTORIA production uses Agnes AI directly and contains no Kaggle runtime dependency",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
-  assert.match(workflow,/workflow_dispatch/);
-  assert.match(workflow,/Validate production notebook before spending Kaggle GPU quota/);
-  assert.match(workflow,/ast\.parse/);
-  assert.match(workflow,/"GPU" in str\(notebook\.get\("metadata", \{\}\)\.get\("kaggle", \{\}\)\.get\("accelerator"/);
-  assert.match(workflow,/scene_start:/);
-  assert.match(workflow,/scene_end:/);
-  assert.match(workflow,/scene_start above zero requires previous_batch_dataset/);
-  assert.match(workflow,/KAGGLE_USERNAME/);
-  assert.match(workflow,/KAGGLE_KEY/);
-  assert.match(workflow,/AUTOMATION_SECRET/);
-  assert.match(workflow,/craftoria\/production-brief/);
-  assert.match(workflow,/kaggle datasets create/);
-  assert.match(workflow,/--connect-timeout 20 --max-time 180/);
-  assert.match(workflow,/const title = "CRAFTORIA Production Input " \+ process\.env\.GITHUB_RUN_ID \+ "-" \+ process\.env\.GITHUB_RUN_ATTEMPT/);
-  assert.match(workflow,/const title = "CRAFTORIA Production Output " \+ process\.env\.GITHUB_RUN_ID \+ "-" \+ process\.env\.GITHUB_RUN_ATTEMPT/);
-  assert.match(workflow,/kaggle datasets files/);
-  assert.match(workflow,/Verifying previous private checkpoint dataset/);
-  assert.ok(workflow.includes("PREVIOUS_FILES") && workflow.includes("craftoria-production-batch.zip"));
-  assert.match(workflow,/required files are not indexed yet/);
-  assert.match(workflow,/KERNEL_SLUG: craftoria-original-ai-production-/);
-  assert.match(workflow,/const title = "CRAFTORIA Original AI Production "/);
-  assert.match(workflow,/PUSH_OUTPUT="\$\(kaggle kernels push -p \. --accelerator NvidiaTeslaT4 2>&1\)"/);
-  assert.match(workflow,/machine_shape: "NvidiaTeslaT4"/);
-  assert.match(workflow,/slugify\(title\) !== process\.env\.DATASET_SLUG/);
-  assert.match(workflow,/slugify\(title\) !== process\.env\.KERNEL_SLUG/);
-  assert.match(workflow,/slugify\(title\) !== slug/);
-  assert.match(workflow,/PUSH_URL=/);
-  assert.match(workflow,/ACTUAL_KERNEL_SLUG.*KERNEL_SLUG/);
-  assert.match(workflow,/not valid dataset sources\|title does not resolve to the specified id/);
-  assert.match(workflow,/attempt.*-le 12/);
-  assert.match(workflow,/kaggle kernels push/);
-  assert.match(workflow,/craftoria-production-batch\.zip/);
-  assert.match(workflow,/upload-artifact/);
-  assert.doesNotMatch(workflow,/youtube\.videos\.insert|scripts\/runner\.mjs/);
+  const script=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
+  assert.match(workflow,/name: CRAFTORIA original AI production \(Agnes\)/);
+  assert.match(workflow,/AGNES_API_KEY: \$\{\{ secrets\.AGNES_API_KEY \}\}/);
+  assert.match(workflow,/Generate 48 original vertical AI scenes with Agnes/);
+  assert.match(workflow,/craftoria-ready-media-/);
+  assert.match(script,/agnes-video-2\.5-flash/);
+  assert.match(script,/seconds: "5"/);
+  assert.match(script,/aspect_ratio: "9:16"/);
+  assert.match(script,/video_id/);
+  assert.match(script,/scene-checkpoint\.json/);
+  assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets|Wan 2\.1/i);
 });
 test("CRAFTORIA production notebook pins compatible Wan Diffusers packages and checkpoints scenes",()=>{
   const notebook=JSON.parse(fs.readFileSync(new URL("../kaggle/craftoria-production.ipynb",import.meta.url),"utf8"));
@@ -138,44 +115,21 @@ test("CRAFTORIA daily worker rejects stale production packages from another cale
   assert.match(runner,/eski paketle tekrar yayın yapılmayacak/);
 });
 
-test("CRAFTORIA Kaggle status polling fails fast on permission errors and retries only transient failures",()=>{
-  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
-  assert.match(workflow,/permission\.\*denied\|forbidden\|access denied\|not authorized/);
-  assert.match(workflow,/not found\|404\|429\|500\|502\|503\|504\|temporarily unavailable\|timed out\|connection reset/);
-  assert.match(workflow,/permission failures are not transient/);
+test("CRAFTORIA Agnes runner validates generated vertical clips and records resumable diagnostics",()=>{
+  const script=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
+  assert.match(script,/48 scene prompts/);
+  assert.match(script,/65\s*\*\s*1000/);
+  assert.match(script,/duration < 4\.5/);
+  assert.match(script,/width \/ height - 9 \/ 16/);
+  assert.match(script,/sha256/);
+  assert.match(script,/failed|error|cancelled/);
 });
-
-test("CRAFTORIA partial Kaggle batches are validated, checkpointed and never rendered",()=>{
+test("CRAFTORIA Agnes workflow preserves diagnostics without depending on Kaggle",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
-  const validator=fs.readFileSync(new URL("../lib/craftoria-batch-validation.js",import.meta.url),"utf8");
-  assert.match(workflow,/id: validate/);
-  assert.match(workflow,/validateCraftoriaBatch/);
-  assert.match(workflow,/next_scene_start=/);
-  assert.match(workflow,/result\.nextSceneStart/);
-  assert.match(workflow,/steps\.validate\.outputs\.full == 'true'/);
-  assert.match(workflow,/Persist private Kaggle production batch for future resume/);
-  assert.match(workflow,/previous_batch_dataset/);
-  assert.match(validator,/completed \+ missing\.length !== 48/);
-  assert.match(validator,/const isFull = completed === 48/);
-  assert.match(validator,/expectedMissing/);
-  assert.match(validator,/CRAFTORIA scene checksum mismatch/);
-  assert.match(validator,/audio\.license !== "CC0"/);
+  assert.match(workflow,/Preserve Agnes diagnostics and generated scene checkpoint/);
+  assert.match(workflow,/craftoria-agnes-diagnostics-/);
+  assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets/i);
 });
-
-test("CRAFTORIA production notebook preserves dependency and runtime tracebacks as Kaggle output artifacts",()=>{
-  const notebook=JSON.parse(fs.readFileSync(new URL("../kaggle/craftoria-production.ipynb",import.meta.url),"utf8"));
-  const source=notebook.cells.filter(cell=>cell.cell_type==="code").flatMap(cell=>cell.source||[]).join("");
-  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
-  assert.ok(source.includes("craftoria-production-error.log"));
-  assert.ok(source.includes("PIP INSTALL FAILURE"));
-  assert.ok(source.includes("traceback.format_exc()"));
-  assert.ok(source.includes("CUDA available"));
-  assert.ok(source.includes("hasattr(pipe.vae, 'enable_tiling')"), "Wan VAE tiling must be guarded for unsupported model implementations");
-  assert.ok(workflow.includes("Preserve Kaggle diagnostics on success or failure"));
-  assert.ok(workflow.includes("craftoria-production-output/*.log"));
-  assert.ok(workflow.includes("tail -n 500"));
-});
-
 test("CRAFTORIA brief uses supported Gemini 3.x models and retries retired-model responses",()=>{
   const api=fs.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
   assert.match(api,/gemini-3\.5-flash-lite/);
@@ -206,10 +160,11 @@ test("CRAFTORIA production notebook corrects mild exposure drift without relaxin
   assert.match(source,/Recoverable batch archive refreshed:/);
   assert.doesNotMatch(source,/completed_scene_count.*% 4/);
 });
-test("CRAFTORIA production workflow starts a full run when the production notebook changes",()=>{
+test("CRAFTORIA production workflow starts full Agnes generation only for explicit full commits or schedule",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
-  assert.match(workflow,/paths:[\s\S]*kaggle\/craftoria-production\.ipynb/);
+  assert.match(workflow,/paths:[\s\S]*scripts\/craftoria-agnes-production\.mjs/);
   assert.match(workflow,/contains\(github\.event\.head_commit\.message, '\[craftoria-full\]'\)/);
+  assert.doesNotMatch(workflow,/kaggle/i);
 });
 test("CRAFTORIA brief rejects fragmented words before AI scenes can enter production",()=>{
   const api=fs.readFileSync(new URL("../api/index.js",import.meta.url),"utf8");
