@@ -11,7 +11,7 @@
     "craftoria:assemble": "node scripts/assemble-craftoria-package.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.120.0",
+    "@supabase/supabase-js": "2.120.1",
     "googleapis": "150.0.1",
     "lucide-react": "0.577.0",
     "react": "18.3.1",
