@@ -229,7 +229,6 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   assert.doesNotMatch(recovery,/video_provider|BigModel|CRAFTORIA_VIDEO_PROVIDER/);
   assert.match(recovery,/Agnes video create scene/);
   assert.match(recovery,/Agnes video poll scene/);
-  assert.match(recovery,/video_provider: process\.env\.CRAFTORIA_VIDEO_PROVIDER \|\| detectedProvider/);
   assert.match(recovery,/resumeCount >= 2/);
   assert.match(recovery,/resume_run_id/);
   assert.match(recovery,/resume_run_attempt/);
