@@ -249,7 +249,7 @@ jobs:
             body: JSON.stringify({ ref: "main", inputs: { resume_run_id: String(latest.id), resume_run_attempt: String(attempt), resume_count: String(resumeCount + 1) } })
           });
           if (dispatch.status !== 204) throw new Error("Agnes checkpoint continuation could not be dispatched: HTTP " + dispatch.status);
-          console.log("Transient Agnes failure detected; verified-scene continuation dispatched": { sourceRunId: latest.id, sourceAttempt: attempt, resumeCount: resumeCount + 1 });
+          console.log("Transient Agnes failure detected; verified-scene continuation dispatched:", { sourceRunId: latest.id, sourceAttempt: attempt, resumeCount: resumeCount + 1 });
           await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, "### CRAFTORIA Agnes automatic continuation\n\nTransient Agnes queue/network failure detected. A bounded continuation run was started using the saved checkpoint.\n");
           NODE
 
