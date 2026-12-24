@@ -186,7 +186,7 @@ jobs:
           const job = JSON.parse(await fs.readFile(jobPath, "utf8"));
           const checkpoint = JSON.parse(await fs.readFile(checkpointPath, "utf8"));
           if (!Array.isArray(job.ai_scene_prompts) || job.ai_scene_prompts.length !== 48 ||
-              !Array.isArray(checkpoint.scenes) || checkpoint.scenes.length > 48 || checkpoint.total !== 48) {
+              !Array.isArray(checkpoint.scenes) || checkpoint.scenes.length > 48 || checkpoint.total !== 48 || checkpoint.version !== 2) {
             throw new Error("Restored Agnes checkpoint is incomplete or incompatible; refusing to start duplicate generation.");
           }
           job.package_run_id = String(process.env.GITHUB_RUN_ID);
