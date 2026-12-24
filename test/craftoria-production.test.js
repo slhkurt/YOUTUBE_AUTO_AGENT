@@ -66,6 +66,10 @@ test("CRAFTORIA Agnes workflow preserves diagnostics without depending on Kaggle
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(workflow,/Preserve resumable Agnes scenes after a failed production run/);
   assert.match(workflow,/craftoria-agnes-diagnostics-/);
+  assert.match(workflow,/if: failure\(\)/);
+  assert.match(workflow,/craftoria_job\.json/);
+  assert.match(workflow,/scene-checkpoint\.json/);
+  assert.match(workflow,/scenes\//);
   assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets/i);
 });
 test("CRAFTORIA brief uses supported Gemini 3.x models and retries retired-model responses",()=>{
