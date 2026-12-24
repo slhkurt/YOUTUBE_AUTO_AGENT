@@ -172,6 +172,12 @@ test("CRAFTORIA Agnes production shares bounded queue retries and restores verif
   assert.match(script,/validateSavedScene/);
   assert.match(script,/saveCheckpoint/);
   assert.match(script,/Restored verified AI scene/);
+  assert.match(script,/submission-ledger\\.json/);
+  assert.match(script,/status: "unknown"/);
+  assert.match(script,/status: "submitted"/);
+  assert.match(script,/Resuming existing Agnes task without creating a duplicate/);
+  assert.match(script,/automatic resubmission is blocked/);
+  assert.match(workflow,/submission-ledger\\.json/);
   assert.match(retry,/video_queue_full/);
   assert.match(retry,/retryNetworkErrors/);
   assert.match(retry,/retry budget exhausted/);
