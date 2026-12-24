@@ -71,93 +71,114 @@ async function saveCheckpoint(file, scenes) {
   await fs.rename(temporary, file);
 }
 
-async function generateOne(prompt, index, outputFile, apiKey, ledger, ledgerPath, existingSubmission = null) {
-  const body = {
-    model: MODEL,
-    prompt: prompt + ". Vertical 9:16 portrait composition, realistic documentary macro cinematography, authentic woodworking workshop, natural hands and tools only, no faces, no text, no logos, no watermark.",
-    mode: "text",
-    seconds: "5",
-    size: "720P",
-    aspect_ratio: "9:16",
-    n: 1
-  };
+async function generateOne(prompt, index, outputFile, _apiKey, ledger, ledgerPath, existingSubmission = null) {
+  const provider = existingSubmission?.provider || process.env.VIDEO_PROVIDER || "agnes";
+  if (!["agnes", "bigmodel"].includes(provider)) throw new Error("Unsupported CRAFTORIA VIDEO_PROVIDER: " + provider);
+  const providerKey = provider === "bigmodel" ? process.env.ZHIPU_API_KEY : process.env.AGNES_API_KEY;
+  if (!providerKey) throw new Error(provider === "bigmodel"
+    ? "ZHIPU_API_KEY secret is missing. Add the BigModel API key before selecting the BigModel provider."
+    : "AGNES_API_KEY secret is missing. Add the Agnes API key before selecting the Agnes provider.");
   const key = String(index);
   const digest = promptHash(prompt);
-  let videoId = existingSubmission?.video_id || "";
+  const videoId = existingSubmission?.video_id || "";
+  const model = provider === "bigmodel" ? "cogvideox-flash" : "agnes-video-2.5-flash";
+  const providerPrompt = prompt + ". Vertical 9:16 portrait composition, realistic documentary macro cinematography, authentic workshop, natural hands and tools only, no faces, no text, no logos, no watermark.";
+  if (provider === "bigmodel" && providerPrompt.length > 512) {
+    throw new Error("BigModel CogVideoX-Flash prompts are limited to 512 characters; scene " + index + " is " + providerPrompt.length + " characters.");
+  }
 
   if (existingSubmission && (existingSubmission.status !== "submitted" || existingSubmission.prompt_sha256 !== digest || !videoId)) {
-    throw new Error("CRAFTORIA scene " + index + " has an unresolved/invalid Agnes submission record; inspect the Agnes dashboard before clearing the submission ledger.");
+    throw new Error("CRAFTORIA scene " + index + " has an unresolved/invalid " + provider + " submission record; inspect the provider dashboard before clearing the submission ledger.");
   }
 
   if (!videoId) {
-    ledger.scenes[key] = { status: "submitting", prompt_sha256: digest, submitted_at: new Date().toISOString() };
+    ledger.scenes[key] = { status: "submitting", provider, prompt_sha256: digest, submitted_at: new Date().toISOString() };
     await saveSubmissionLedger(ledgerPath, ledger);
     let created;
     try {
-      created = await requestJson(BASE + "/videos", {
+      const createUrl = provider === "bigmodel"
+        ? "https://open.bigmodel.cn/api/paas/v4/videos/generations"
+        : BASE + "/videos";
+      const body = provider === "bigmodel"
+        ? { model, prompt: providerPrompt, size: "1080x1920", fps: 30 }
+        : { model, prompt: providerPrompt, mode: "text", seconds: "5", size: "720P", aspect_ratio: "9:16", n: 1 };
+      created = await requestJson(createUrl, {
         method: "POST",
-        headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "application/json" },
+        headers: { Authorization: "Bearer " + providerKey, "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(body)
-      }, "Agnes video create scene " + index);
+      }, provider + " video create scene " + index);
     } catch (error) {
       const message = String(error?.message || error);
-      if (/video_queue_full|HTTP 429/i.test(message)) {
+      if (/video_queue_full|HTTP 429|HTTP 503/i.test(message)) {
         delete ledger.scenes[key];
-        console.warn("Agnes rejected scene submission due to queue/rate limit; safe to retry after cooldown:", index);
+        console.warn(provider + " rejected scene submission due to queue/rate limit; safe to retry after cooldown:", index);
       } else {
-        ledger.scenes[key] = { status: "unknown", prompt_sha256: digest, submitted_at: ledger.scenes[key].submitted_at, reason: message.slice(0, 500) };
-        console.error("Agnes scene submission outcome is ambiguous; this scene will not be submitted again automatically:", index);
+        ledger.scenes[key] = { status: "unknown", provider, prompt_sha256: digest, submitted_at: ledger.scenes[key].submitted_at, reason: message.slice(0, 500) };
+        console.error(provider + " scene submission outcome is ambiguous; this scene will not be submitted again automatically:", index);
       }
       await saveSubmissionLedger(ledgerPath, ledger);
       throw error;
     }
 
-    videoId = findVideoId(created);
-    if (!videoId) {
-      ledger.scenes[key] = { status: "unknown", prompt_sha256: digest, submitted_at: ledger.scenes[key].submitted_at, reason: "Agnes create response did not contain video_id." };
+    const acceptedId = findVideoId(created);
+    if (!acceptedId) {
+      ledger.scenes[key] = { status: "unknown", provider, prompt_sha256: digest, submitted_at: ledger.scenes[key].submitted_at, reason: provider + " create response did not contain a task ID." };
       await saveSubmissionLedger(ledgerPath, ledger);
-      throw new Error("Agnes scene " + index + " response did not include video_id; refusing an automatic duplicate submission: " + JSON.stringify(created).slice(0, 1200));
+      throw new Error(provider + " scene " + index + " response did not include a task ID; refusing an automatic duplicate submission: " + JSON.stringify(created).slice(0, 1200));
     }
 
-    ledger.scenes[key] = { status: "submitted", video_id: videoId, prompt_sha256: digest, submitted_at: ledger.scenes[key].submitted_at };
+    ledger.scenes[key] = { status: "submitted", provider, video_id: acceptedId, prompt_sha256: digest, submitted_at: ledger.scenes[key].submitted_at };
     await saveSubmissionLedger(ledgerPath, ledger);
-    console.log("Agnes job accepted:", index + "/48", "video_id:", videoId);
-  } else {
-    console.log("Resuming existing Agnes task without creating a duplicate:", index + "/48", "video_id:", videoId);
+    console.log(provider + " job accepted:", index + "/48", "task_id:", acceptedId);
+    return await pollAndDownload(provider, model, providerKey, acceptedId, prompt, index, outputFile, ledger, ledgerPath);
   }
 
+  console.log("Resuming existing " + provider + " task without creating a duplicate:", index + "/48", "task_id:", videoId);
+  return await pollAndDownload(provider, model, providerKey, videoId, prompt, index, outputFile, ledger, ledgerPath);
+}
+
+async function pollAndDownload(provider, model, providerKey, videoId, prompt, index, outputFile, ledger, ledgerPath) {
+  const key = String(index);
   const deadline = Date.now() + 18 * 60 * 1000;
   let result = null;
   while (Date.now() < deadline) {
     await sleep(12000);
     try {
-      result = await requestJson("https://apihub.agnes-ai.com/agnesapi?video_id=" + encodeURIComponent(videoId) + "&model_name=" + encodeURIComponent(MODEL), {
-        headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" }
-      }, "Agnes video poll scene " + index);
+      const pollUrl = provider === "bigmodel"
+        ? "https://open.bigmodel.cn/api/paas/v4/async-result/" + encodeURIComponent(videoId)
+        : "https://apihub.agnes-ai.com/agnesapi?video_id=" + encodeURIComponent(videoId) + "&model_name=" + encodeURIComponent(model);
+      result = await requestJson(pollUrl, {
+        headers: { Authorization: "Bearer " + providerKey, Accept: "application/json" }
+      }, provider + " video poll scene " + index);
     } catch (error) {
-      throw new Error("Agnes video poll scene " + index + " failed while checking the existing video_id " + videoId + ": " + String(error?.message || error));
+      throw new Error(provider + " video poll scene " + index + " failed while checking existing task " + videoId + ": " + String(error?.message || error));
     }
-    const status = String(result?.status || result?.data?.status || "").toLowerCase();
-    if (status === "completed" || status === "success" || status === "succeeded") break;
-    if (status === "failed" || status === "error" || status === "cancelled") {
+    const rawStatus = provider === "bigmodel"
+      ? result?.task_status
+      : (result?.status || result?.data?.status);
+    const status = String(rawStatus || "").toLowerCase();
+    if (provider === "bigmodel" ? status === "success" : ["completed", "success", "succeeded"].includes(status)) break;
+    if (provider === "bigmodel" ? status === "fail" : ["failed", "error", "cancelled"].includes(status)) {
       delete ledger.scenes[key];
       await saveSubmissionLedger(ledgerPath, ledger);
-      throw new Error("Agnes scene " + index + " reached terminal status " + status + "; a new generation may be attempted on the next run: " + JSON.stringify(result).slice(0, 1500));
+      throw new Error(provider + " scene " + index + " reached terminal status " + status + "; a new generation may be attempted on the next run: " + JSON.stringify(result).slice(0, 1500));
     }
-    console.log("Agnes scene status:", index + "/48", status || "pending");
+    console.log(provider + " scene status:", index + "/48", status || "pending");
   }
-  const videoUrl = result?.url || result?.data?.url || result?.video_url || result?.data?.video_url;
-  if (!videoUrl) throw new Error("Agnes scene " + index + " did not complete with a downloadable URL. Existing video_id is preserved for safe continuation: " + JSON.stringify(result).slice(0, 1500));
+  const videoUrl = provider === "bigmodel"
+    ? (result?.video_result?.[0]?.url || "")
+    : (result?.url || result?.data?.url || result?.video_url || result?.data?.video_url || "");
+  if (!videoUrl) throw new Error(provider + " scene " + index + " did not complete with a downloadable URL. Existing task ID is preserved for safe continuation: " + JSON.stringify(result).slice(0, 1500));
   let response;
   try {
     response = await fetch(videoUrl, { signal: AbortSignal.timeout(180000) });
   } catch (error) {
-    throw new Error("Agnes scene " + index + " download network error for existing video_id " + videoId + ": " + String(error?.message || error));
+    throw new Error(provider + " scene " + index + " download network error for existing task " + videoId + ": " + String(error?.message || error));
   }
-  if (!response.ok) throw new Error("Agnes scene " + index + " download failed: HTTP " + response.status + ". Existing video_id is preserved for safe continuation.");
+  if (!response.ok) throw new Error(provider + " scene " + index + " download failed: HTTP " + response.status + ". Existing task ID is preserved for safe continuation.");
   await fs.writeFile(outputFile, Buffer.from(await response.arrayBuffer()));
   const stat = await fs.stat(outputFile);
-  if (stat.size < 10000) throw new Error("Agnes scene " + index + " file is unexpectedly small (" + stat.size + " bytes). Existing video_id is preserved.");
+  if (stat.size < 10000) throw new Error(provider + " scene " + index + " file is unexpectedly small (" + stat.size + " bytes). Existing task ID is preserved.");
   const probeRaw = await run("ffprobe", ["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",outputFile]);
   const probe = JSON.parse(probeRaw), stream = (probe.streams || []).find(item => item.codec_type === "video");
   const duration = Number(probe.format?.duration || 0);
@@ -165,7 +186,7 @@ async function generateOne(prompt, index, outputFile, apiKey, ledger, ledgerPath
   if (!stream || duration < 4.8 || duration > 5.2 || !height || Math.abs(width / height - 9 / 16) > 0.03) {
     delete ledger.scenes[key];
     await saveSubmissionLedger(ledgerPath, ledger);
-    throw new Error("Agnes scene " + index + " failed media validation; terminal asset discarded and may be regenerated: " + JSON.stringify({ duration, width, height, bytes: stat.size }));
+    throw new Error(provider + " scene " + index + " failed media validation; terminal asset discarded and may be regenerated: " + JSON.stringify({ duration, width, height, bytes: stat.size }));
   }
   return { file: path.basename(outputFile), duration_seconds: 5, prompt, sha256: await hash(outputFile) };
 }
@@ -174,8 +195,12 @@ const arg = name => { const i = process.argv.indexOf("--" + name); return i >= 0
 const jobPath = path.resolve(arg("job"));
 const outputDir = path.resolve(arg("output"));
 const audioPath = path.resolve(arg("audio"));
-const apiKey = process.env.AGNES_API_KEY;
-if (!apiKey) throw new Error("AGNES_API_KEY secret is missing. Add a free Agnes API key to GitHub Actions secrets.");
+const selectedProvider = process.env.VIDEO_PROVIDER || "agnes";
+if (!["agnes", "bigmodel"].includes(selectedProvider)) throw new Error("VIDEO_PROVIDER must be agnes or bigmodel.");
+const apiKey = selectedProvider === "bigmodel" ? process.env.ZHIPU_API_KEY : process.env.AGNES_API_KEY;
+if (!apiKey) throw new Error(selectedProvider === "bigmodel"
+  ? "ZHIPU_API_KEY secret is missing. Add the BigModel API key to GitHub Actions secrets."
+  : "AGNES_API_KEY secret is missing. Add the Agnes API key to GitHub Actions secrets.");
 if (!jobPath || !outputDir || !audioPath) throw new Error("Usage: node scripts/craftoria-agnes-production.mjs --job PATH --audio PATH --output DIR");
 const job = JSON.parse(await fs.readFile(jobPath, "utf8"));
 if (!Array.isArray(job.ai_scene_prompts) || job.ai_scene_prompts.length !== 48) throw new Error("CRAFTORIA requires exactly 48 scene prompts.");
@@ -212,6 +237,7 @@ if (unresolved.length) {
       ...ledger.scenes[resolvedSceneIndex],
       status: "submitted",
       video_id: resolvedVideoId,
+      provider: "agnes",
       manually_resolved_at: new Date().toISOString()
     };
     console.log("Ambiguous Agnes task linked to its existing video_id; continuing without a new generation request:", resolvedSceneIndex);
@@ -286,4 +312,4 @@ const manifest = {
 await fs.writeFile(path.join(outputDir, "manifest.json"), JSON.stringify(manifest, null, 2));
 const finalJob = { ...job, package_run_id: String(process.env.GITHUB_RUN_ID || Date.now()), package_run_attempt: Number(process.env.GITHUB_RUN_ATTEMPT || 1) };
 await fs.writeFile(path.join(outputDir, "craftoria_job.json"), JSON.stringify(finalJob, null, 2));
-console.log("CRAFTORIA Agnes AI scene generation completed:", scenes.length + "/48");
+console.log("CRAFTORIA " + selectedProvider + " AI scene generation completed:", scenes.length + "/48");
