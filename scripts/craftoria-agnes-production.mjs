@@ -189,8 +189,16 @@ const submissionLedgerPath = path.join(outputDir, "submission-ledger.json");
 const audioInfo = job.audio || {};
 const savedCheckpoint = await fs.readFile(checkpointPath, "utf8").then(JSON.parse).catch(() => null);
 const savedScenes = Array.isArray(savedCheckpoint?.scenes) ? savedCheckpoint.scenes : [];
-const ledger = await fs.readFile(submissionLedgerPath, "utf8").then(JSON.parse).catch(() => ({ version: 1, scenes: {} }));
-if (!ledger.scenes || typeof ledger.scenes !== "object" || Array.isArray(ledger.scenes)) throw new Error("CRAFTORIA submission ledger is invalid; refusing unsafe scene resubmission.");
+let ledger;
+try {
+  ledger = JSON.parse(await fs.readFile(submissionLedgerPath, "utf8"));
+} catch (error) {
+  if (error?.code !== "ENOENT") throw new Error("CRAFTORIA submission ledger could not be parsed; refusing unsafe scene resubmission: " + String(error?.message || error));
+  ledger = { version: 1, scenes: {} };
+}
+if (ledger.version !== 1 || !ledger.scenes || typeof ledger.scenes !== "object" || Array.isArray(ledger.scenes)) {
+  throw new Error("CRAFTORIA submission ledger is invalid or unsupported; refusing unsafe scene resubmission.");
+}
 const unresolved = Object.entries(ledger.scenes).filter(([, entry]) => entry?.status === "unknown" || entry?.status === "submitting");
 const resolvedSceneIndex = String(process.env.RESOLVED_SCENE_INDEX || "");
 const resolvedVideoId = String(process.env.RESOLVED_VIDEO_ID || "");
