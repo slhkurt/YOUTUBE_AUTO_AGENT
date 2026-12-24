@@ -226,9 +226,9 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   const production=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(recovery,/Resume failed Agnes production after transient provider queue errors/);
   assert.match(recovery,/video_queue_full/);
-  assert.match(recovery,/video_provider: process\.env\.CRAFTORIA_VIDEO_PROVIDER \|\| detectedProvider/);
-  assert.ok(recovery.includes("(?:Agnes|BigModel) video create scene .*HTTP (408|425|429|500|502|503|504)"));
-  assert.ok(recovery.includes("(?:Agnes|BigModel) video poll scene .*HTTP (408|425|429|500|502|503|504)|(?:Agnes|BigModel) video poll scene .* (fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timeout)|(?:Agnes|BigModel) scene .* (did not complete with a downloadable URL|download failed: HTTP (408|425|429|500|502|503|504)|download network error)"));
+  assert.doesNotMatch(recovery,/video_provider|BigModel|CRAFTORIA_VIDEO_PROVIDER/);
+  assert.match(recovery,/Agnes video create scene/);
+  assert.match(recovery,/Agnes video poll scene/);
   assert.match(recovery,/resumeCount >= 2/);
   assert.match(recovery,/resume_run_id/);
   assert.match(recovery,/resume_run_attempt/);
@@ -236,6 +236,7 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   assert.match(recovery,/latest\.conclusion !== "failure"/);
   assert.match(recovery,/\["schedule", "workflow_dispatch"\]\.includes\(run\.event\)/);
   assert.match(recovery,/Ignore skipped push-triggered workflow runs/);
+  assert.match(recovery,/push:\s+branches: \[main\]/);
   assert.match(production,/resume_count/);
   assert.match(production,/resume_run_attempt/);
   assert.match(production,/craftoria-agnes-diagnostics-/);
@@ -255,3 +256,9 @@ test("CRAFTORIA public worker is blocked until the private YouTube test is appro
   assert.match(privateUploadScript,/processingStatus==="succeeded"/);
 });
 
+
+test("CRAFTORIA has no active or dormant BigModel smoke path",()=>{
+  const pkg=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+  assert.equal(fs.existsSync(new URL("../scripts/craftoria-bigmodel-smoke.mjs",import.meta.url)),false);
+  assert.doesNotMatch(pkg.scripts.check,/bigmodel/i);
+});
