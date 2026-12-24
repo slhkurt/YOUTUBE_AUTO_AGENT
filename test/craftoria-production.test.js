@@ -182,6 +182,7 @@ test("CRAFTORIA Agnes production shares bounded queue retries and restores verif
   assert.match(workflow,/resolved_scene_index/);
   assert.match(workflow,/resolved_video_id/);
   assert.match(workflow,/confirm_ambiguous_submission_retry/);
+  assert.match(workflow,/Ambiguous Agnes resolution inputs require resume_run_id/);
   assert.ok(workflow.includes("submission-ledger.json"));
   assert.match(retry,/video_queue_full/);
   assert.match(retry,/retryNetworkErrors/);
