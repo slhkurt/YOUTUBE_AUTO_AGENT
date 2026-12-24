@@ -189,3 +189,18 @@ test("CRAFTORIA smoke test uses the same bounded Agnes retry policy as productio
   assert.match(smoke,/maxAttempts: 7/);
   assert.match(smoke,/maxElapsedMs: 8 \* 60 \* 1000/);
 });
+
+test("CRAFTORIA watchdog automatically resumes only transient Agnes failures with bounded retries",()=>{
+  const recovery=fs.readFileSync(new URL("../.github/workflows/recovery.yml",import.meta.url),"utf8");
+  const production=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(recovery,/Resume failed Agnes production after transient provider queue errors/);
+  assert.match(recovery,/video_queue_full/);
+  assert.match(recovery,/resumeCount >= 2/);
+  assert.match(recovery,/resume_run_id/);
+  assert.match(recovery,/resume_run_attempt/);
+  assert.match(recovery,/actions\/workflows\/craftoria-production\.yml\/dispatches/);
+  assert.match(recovery,/latest\.conclusion !== "failure"/);
+  assert.match(production,/resume_count/);
+  assert.match(production,/resume_run_attempt/);
+  assert.match(production,/craftoria-agnes-diagnostics-/);
+});
