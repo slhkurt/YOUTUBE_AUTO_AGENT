@@ -251,7 +251,7 @@ if (unresolved.length) {
     delete ledger.scenes[unresolved[0][0]];
     console.warn("User confirmed no Agnes task exists for unresolved scene; a new generation submission is now permitted:", unresolved[0][0]);
   } else {
-    throw new Error("Ambiguous provider task outcome requires manual resolution: provide the existing scene/video_id or confirm that the Agnes dashboard contains no task.");
+    throw new Error("Ambiguous provider task outcome requires manual resolution: provide the existing scene/video_id or confirm that the selected provider dashboard contains no task.");
   }
 } else if (resolvedVideoId || resolvedSceneIndex || confirmNoTaskExists) {
   throw new Error("Manual ambiguous-task resolution inputs were supplied, but the restored checkpoint has no unresolved Agnes submission.");
