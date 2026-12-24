@@ -18,6 +18,11 @@ on:
         required: false
         type: string
         default: "Restoring a vintage wooden hand plane with traditional hand tools"
+      resume_run_id:
+        description: "Optional failed Agnes production run ID to resume verified scenes from"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -81,7 +86,39 @@ jobs:
           console.log("Today's original CRAFTORIA project:", topic);
           NODE
 
+      - name: Restore a failed Agnes scene checkpoint (optional)
+        if: inputs.resume_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: craftoria-agnes-diagnostics-${{ inputs.resume_run_id }}-*
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/craftoria-agnes-scenes
+          merge-multiple: true
+
+      - name: Validate restored checkpoint and reuse original brief
+        if: inputs.resume_run_id != ''
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs/promises";
+          const root = process.env.RUNNER_TEMP + "/craftoria-agnes-scenes";
+          const jobPath = root + "/craftoria_job.json";
+          const checkpointPath = root + "/scene-checkpoint.json";
+          const job = JSON.parse(await fs.readFile(jobPath, "utf8"));
+          const checkpoint = JSON.parse(await fs.readFile(checkpointPath, "utf8"));
+          if (!Array.isArray(job.ai_scene_prompts) || job.ai_scene_prompts.length !== 48 ||
+              !Array.isArray(checkpoint.scenes) || checkpoint.total !== 48) {
+            throw new Error("Restored Agnes checkpoint is incomplete or incompatible; refusing to start duplicate generation.");
+          }
+          job.package_run_id = String(process.env.GITHUB_RUN_ID);
+          job.package_run_attempt = Number(process.env.GITHUB_RUN_ATTEMPT || 1);
+          await fs.mkdir(process.env.RUNNER_TEMP + "/craftoria-agnes-input", { recursive: true });
+          await fs.writeFile(process.env.RUNNER_TEMP + "/craftoria-agnes-input/craftoria_job.json", JSON.stringify(job, null, 2));
+          console.log("Original CRAFTORIA brief restored. Verified scenes will be checksum-checked before reuse.");
+          NODE
+
       - name: Generate secure CRAFTORIA job brief
+        if: inputs.resume_run_id == ''
         run: |
           mkdir -p "$RUNNER_TEMP/craftoria-agnes-input"
           node --input-type=module <<'NODE'
@@ -111,18 +148,17 @@ jobs:
           }
           const root = process.env.RUNNER_TEMP + "/craftoria-agnes-input";
           await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, package_run_id: process.env.GITHUB_RUN_ID, package_run_attempt: process.env.GITHUB_RUN_ATTEMPT, audio: data.audio }, null, 2));
-          await fs.writeFile(root + "/audio-source.json", JSON.stringify(data.audio, null, 2));
           console.log("Brief ready:", data.script.title, "| 48 AI prompts | 4 Shorts");
           NODE
 
       - name: Download and normalize verified CC0 workshop recording
         run: |
-          AUDIO_URL="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/craftoria-agnes-input/audio-source.json","utf8")).download_url)')"
+          AUDIO_URL="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/craftoria-agnes-input/craftoria_job.json","utf8")).audio.download_url)')"
           curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 180 "$AUDIO_URL" -o "$RUNNER_TEMP/craftoria-agnes-input/workshop-source.mp3"
           ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/craftoria-agnes-input/workshop-source.mp3" -t 240 -ar 44100 -ac 2 -c:a pcm_s16le "$RUNNER_TEMP/craftoria-agnes-input/workshop-audio.wav"
           DURATION="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$RUNNER_TEMP/craftoria-agnes-input/workshop-audio.wav")"
           awk -v d="$DURATION" 'BEGIN { if (d < 239 || d > 241) exit 1 }' || { echo "::error::Workshop audio must be 239-241 seconds; got $DURATION"; exit 1; }
-          rm -f "$RUNNER_TEMP/craftoria-agnes-input/workshop-source.mp3" "$RUNNER_TEMP/craftoria-agnes-input/audio-source.json"
+          rm -f "$RUNNER_TEMP/craftoria-agnes-input/workshop-source.mp3"
 
       - name: Generate 48 original vertical AI scenes with Agnes
         timeout-minutes: 300
@@ -164,13 +200,14 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
-      - name: Preserve Agnes diagnostics and generated scene checkpoint
-        if: always()
+      - name: Preserve resumable Agnes scenes after a failed production run
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: craftoria-agnes-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
+            ${{ runner.temp }}/craftoria-agnes-scenes/craftoria_job.json
             ${{ runner.temp }}/craftoria-agnes-scenes/scene-checkpoint.json
-            ${{ runner.temp }}/craftoria-agnes-scenes/manifest.json
+            ${{ runner.temp }}/craftoria-agnes-scenes/scenes/
           retention-days: 7
           if-no-files-found: ignore

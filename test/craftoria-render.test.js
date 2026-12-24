@@ -56,9 +56,11 @@ test("CRAFTORIA production workflow renders and retains a validated master plus 
   assert.match(workflow,/craftoria-production\.json/);
   assert.match(workflow,/Generate 48 original vertical AI scenes with Agnes/);
   assert.match(workflow,/overwrite: true/);
-  const recoveryStep=workflow.indexOf("Preserve Agnes diagnostics and generated scene checkpoint");
+  const recoveryStep=workflow.indexOf("Preserve resumable Agnes scenes after a failed production run");
   assert.ok(recoveryStep>=0);
-  assert.ok(workflow.indexOf("if: always()",recoveryStep)>recoveryStep);
+  assert.ok(workflow.indexOf("if: failure()",recoveryStep)>recoveryStep);
+  assert.match(workflow,/craftoria_job\.json/);
+  assert.match(workflow,/scene-checkpoint\.json/);
   assert.match(workflow,/AGNES_API_KEY/);
   assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets/i);
 });
