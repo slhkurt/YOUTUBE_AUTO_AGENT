@@ -67,7 +67,7 @@ async function validateSavedScene(scene, prompt, expectedFile, outputDir) {
 
 async function saveCheckpoint(file, scenes) {
   const temporary = file + ".tmp";
-  await fs.writeFile(temporary, JSON.stringify({ completed: scenes.filter(Boolean).length, total: 48, scenes }, null, 2));
+  await fs.writeFile(temporary, JSON.stringify({ version: 2, completed: scenes.filter(Boolean).length, total: 48, scenes }, null, 2));
   await fs.rename(temporary, file);
 }
 
