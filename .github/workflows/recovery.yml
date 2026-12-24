@@ -180,7 +180,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPOSITORY: ${{ github.repository }}
-          CRAFTORIA_VIDEO_PROVIDER: ${{ vars.CRAFTORIA_VIDEO_PROVIDER }}
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs/promises";
@@ -223,7 +222,6 @@ jobs:
           const { jobs = [] } = await jobsResponse.json();
           const failedJobs = jobs.filter(job => job.name === "generate" && job.conclusion === "failure");
           let transientProviderFailure = false;
-          let detectedProvider = "agnes";
           for (const job of failedJobs) {
             const logResponse = await fetch(base + "/actions/jobs/" + job.id + "/logs", { headers });
             if (!logResponse.ok) continue;
@@ -234,9 +232,8 @@ jobs:
               const archivePath = path.join(directory, "logs.zip");
               await fs.writeFile(archivePath, archive);
               const logs = execFileSync("unzip", ["-p", archivePath], { encoding: "utf8", maxBuffer: 40 * 1024 * 1024 });
-              if (/video_queue_full|(?:Agnes|BigModel) video create scene .*HTTP (408|425|429|500|502|503|504)|(?:Agnes|BigModel) video poll scene .*HTTP (408|425|429|500|502|503|504)|(?:Agnes|BigModel) video poll scene .* (fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timeout)|(?:Agnes|BigModel) scene .* (did not complete with a downloadable URL|download failed: HTTP (408|425|429|500|502|503|504)|download network error)/i.test(logs)) {
+              if (/video_queue_full|Agnes video create scene .*HTTP (408|425|429|500|502|503|504)|Agnes video poll scene .*HTTP (408|425|429|500|502|503|504)|Agnes video poll scene .* (fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timeout)|Agnes scene .* (did not complete with a downloadable URL|download failed: HTTP (408|425|429|500|502|503|504)|download network error)/i.test(logs)) {
                 transientProviderFailure = true;
-                detectedProvider = /BigModel/i.test(logs) ? "bigmodel" : "agnes";
                 break;
               }
             } catch (error) {
@@ -249,11 +246,11 @@ jobs:
           const dispatch = await fetch(base + "/actions/workflows/craftoria-production.yml/dispatches", {
             method: "POST",
             headers: { ...headers, "Content-Type": "application/json" },
-            body: JSON.stringify({ ref: "main", inputs: { video_provider: process.env.CRAFTORIA_VIDEO_PROVIDER || detectedProvider, resume_run_id: String(latest.id), resume_run_attempt: String(attempt), resume_count: String(resumeCount + 1) } })
+            body: JSON.stringify({ ref: "main", inputs: { resume_run_id: String(latest.id), resume_run_attempt: String(attempt), resume_count: String(resumeCount + 1) } })
           });
           if (dispatch.status !== 204) throw new Error("Agnes checkpoint continuation could not be dispatched: HTTP " + dispatch.status);
-          console.log("Transient " + detectedProvider + " failure detected; verified-scene continuation dispatched:", { sourceRunId: latest.id, sourceAttempt: attempt, resumeCount: resumeCount + 1 });
-          await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, "### CRAFTORIA " + detectedProvider + " automatic continuation\n\nTransient provider queue/network failure detected. A bounded continuation run was started using the saved checkpoint.\n");
+          console.log("Transient Agnes failure detected; verified-scene continuation dispatched": { sourceRunId: latest.id, sourceAttempt: attempt, resumeCount: resumeCount + 1 });
+          await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, "### CRAFTORIA Agnes automatic continuation\n\nTransient Agnes queue/network failure detected. A bounded continuation run was started using the saved checkpoint.\n");
           NODE
 
       - name: Cancel legacy horizontal CRAFTORIA releases
