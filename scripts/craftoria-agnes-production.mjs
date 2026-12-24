@@ -249,7 +249,7 @@ if (unresolved.length) {
   } else if (confirmNoTaskExists) {
     if (unresolved.length !== 1) throw new Error("Manual retry confirmation only supports one unresolved Agnes scene at a time.");
     delete ledger.scenes[unresolved[0][0]];
-    console.warn("User confirmed no Agnes task exists for unresolved scene; a new generation submission is now permitted:", unresolved[0][0]);
+    console.warn("User confirmed no provider task exists for unresolved scene; a new generation submission is now permitted:", unresolved[0][0]);
   } else {
     throw new Error("Ambiguous provider task outcome requires manual resolution: provide the existing scene/video_id or confirm that the selected provider dashboard contains no task.");
   }
