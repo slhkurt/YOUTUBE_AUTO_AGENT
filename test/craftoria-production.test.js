@@ -257,4 +257,8 @@ test("CRAFTORIA public worker is blocked until the private YouTube test is appro
 });
 
 
-test("CRAFTORIA has no active or dormant BigModel smoke path",()=>{\n  const pkg=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));\n  assert.equal(fs.existsSync(new URL("../scripts/craftoria-bigmodel-smoke.mjs",import.meta.url)),false);\n  assert.doesNotMatch(pkg.scripts.check,/bigmodel/i);\n});\n
+test("CRAFTORIA has no active or dormant BigModel smoke path",()=>{
+  const pkg=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+  assert.equal(fs.existsSync(new URL("../scripts/craftoria-bigmodel-smoke.mjs",import.meta.url)),false);
+  assert.doesNotMatch(pkg.scripts.check,/bigmodel/i);
+});
