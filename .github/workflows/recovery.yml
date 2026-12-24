@@ -9,6 +9,7 @@ on:
     paths:
       - ".github/workflows/cloud-runner.yml"
       - ".github/workflows/recovery.yml"
+      - ".github/workflows/craftoria-production.yml"
       - "api/index.js"
       - "scripts/runner.mjs"
       - "lib/craftoria-media.js"
@@ -173,6 +174,79 @@ jobs:
             console.log("Geçici bağlantı hatası tespit edildi; başarısız iş yeniden çalıştırıldı:", run.id, "deneme", Number(run.run_attempt || 1) + 1);
             break;
           }
+          NODE
+
+      - name: Resume failed Agnes production after transient provider queue errors
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs/promises";
+          import os from "node:os";
+          import path from "node:path";
+          import { execFileSync } from "node:child_process";
+          const base = "https://api.github.com/repos/" + process.env.GH_REPOSITORY;
+          const headers = { Authorization: "Bearer " + process.env.GH_TOKEN, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+          const response = await fetch(base + "/actions/workflows/craftoria-production.yml/runs?per_page=100", { headers });
+          if (!response.ok) throw new Error("Agnes production run list failed: HTTP " + response.status);
+          const { workflow_runs: runs = [] } = await response.json();
+          const production = runs.filter(run => run.path === ".github/workflows/craftoria-production.yml");
+          const active = production.find(run => ["queued", "in_progress"].includes(run.status));
+          if (active) { console.log("Agnes production is already active; automatic continuation suppressed:", active.id); process.exit(0); }
+          const latest = production.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+          if (!latest || latest.status !== "completed" || latest.conclusion !== "failure") {
+            console.log("Latest Agnes production is not a failed run; no continuation needed.");
+            process.exit(0);
+          }
+          if (Date.now() - Date.parse(latest.created_at) > 24 * 60 * 60 * 1000) {
+            console.log("Latest Agnes failure is older than 24 hours; automatic continuation window expired.");
+            process.exit(0);
+          }
+          const attempt = Number(latest.run_attempt || 1);
+          const artifactResponse = await fetch(base + "/actions/runs/" + latest.id + "/artifacts?per_page=100", { headers });
+          if (!artifactResponse.ok) throw new Error("Agnes diagnostics artifact list failed: HTTP " + artifactResponse.status);
+          const { artifacts = [] } = await artifactResponse.json();
+          const prefix = "craftoria-agnes-diagnostics-" + latest.id + "-" + attempt + "-resume-";
+          const artifact = artifacts.find(item => item.name.startsWith(prefix) && !item.expired);
+          const countMatch = artifact?.name.match(/-resume-(\\d+)$/);
+          if (!artifact || !countMatch) { console.log("No compatible resumable Agnes artifact exists for the latest failed run."); process.exit(0); }
+          const resumeCount = Number(countMatch[1]);
+          if (resumeCount >= 2) { console.log("CRAFTORIA automatic continuation limit reached (2); manual review required."); process.exit(0); }
+          const jobsResponse = await fetch(base + "/actions/runs/" + latest.id + "/jobs?per_page=50", { headers });
+          if (!jobsResponse.ok) throw new Error("Agnes production jobs could not be inspected: HTTP " + jobsResponse.status);
+          const { jobs = [] } = await jobsResponse.json();
+          const failedJobs = jobs.filter(job => job.name === "generate" && job.conclusion === "failure");
+          let transientProviderFailure = false;
+          for (const job of failedJobs) {
+            const logResponse = await fetch(base + "/actions/jobs/" + job.id + "/logs", { headers });
+            if (!logResponse.ok) continue;
+            const archive = Buffer.from(await logResponse.arrayBuffer());
+            if (archive.length < 4) continue;
+            const directory = await fs.mkdtemp(path.join(os.tmpdir(), "craftoria-agnes-retry-"));
+            try {
+              const archivePath = path.join(directory, "logs.zip");
+              await fs.writeFile(archivePath, archive);
+              const logs = execFileSync("unzip", ["-p", archivePath], { encoding: "utf8", maxBuffer: 40 * 1024 * 1024 });
+              if (/video_queue_full|Agnes video create scene .*HTTP 503|Agnes API HTTP (408|425|429|500|502|503|504)|ECONNRESET|ETIMEDOUT|EAI_AGAIN|temporarily unavailable/i.test(logs)) {
+                transientProviderFailure = true;
+                break;
+              }
+            } catch (error) {
+              console.warn("Agnes retry log archive could not be inspected:", String(error?.message || error).slice(0, 160));
+            } finally {
+              await fs.rm(directory, { recursive: true, force: true });
+            }
+          }
+          if (!transientProviderFailure) { console.log("Latest Agnes failure is not a recognized transient provider-capacity/network error; no automatic retry."); process.exit(0); }
+          const dispatch = await fetch(base + "/actions/workflows/craftoria-production.yml/dispatches", {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({ ref: "main", inputs: { resume_run_id: String(latest.id), resume_run_attempt: String(attempt), resume_count: String(resumeCount + 1) } })
+          });
+          if (dispatch.status !== 204) throw new Error("Agnes checkpoint continuation could not be dispatched: HTTP " + dispatch.status);
+          console.log("Transient Agnes failure detected; verified-scene continuation dispatched:", { sourceRunId: latest.id, sourceAttempt: attempt, resumeCount: resumeCount + 1 });
+          await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, "### CRAFTORIA Agnes automatic continuation\n\nTransient provider queue/network failure detected. A bounded continuation run was started using the saved checkpoint.\n");
           NODE
 
       - name: Cancel legacy horizontal CRAFTORIA releases
