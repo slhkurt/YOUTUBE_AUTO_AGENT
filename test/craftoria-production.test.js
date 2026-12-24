@@ -178,9 +178,9 @@ test("CRAFTORIA Agnes production shares bounded queue retries and restores verif
   assert.match(workflow,/resume_run_id/);
   assert.match(workflow,/actions\/download-artifact@v4/);
   assert.match(workflow,/merge-multiple: true/);
-  assert.match(workflow,/sourceRun\\.path !== "\\.github\\/workflows\\/craftoria-production\\.yml"/);
-  assert.match(workflow,/sourceRun\\.conclusion !== "failure"/);
-  assert.match(workflow,/sourceRun\\.head_branch !== "main"/);
+  assert.ok(workflow.includes('sourceRun.path !== ".github/workflows/craftoria-production.yml"'));
+  assert.ok(workflow.includes('sourceRun.conclusion !== "failure"'));
+  assert.ok(workflow.includes('sourceRun.head_branch !== "main"'));
   assert.match(workflow,/Source run has no unexpired resumable Agnes checkpoint artifact/);
   assert.match(workflow,/craftoria-agnes-diagnostics-/);
   assert.match(workflow,/scenes\//);
