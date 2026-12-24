@@ -34,6 +34,21 @@ on:
         required: false
         type: number
         default: 0
+      resolved_scene_index:
+        description: "Scene number (1-48) when resolving an ambiguous Agnes task by its existing video_id"
+        required: false
+        type: string
+        default: ""
+      resolved_video_id:
+        description: "Existing Agnes video_id found in the provider dashboard; never enter a new API key here"
+        required: false
+        type: string
+        default: ""
+      confirm_ambiguous_submission_retry:
+        description: "Confirm the Agnes dashboard shows no task exists for the ambiguous scene, allowing a new submission"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,6 +70,9 @@ jobs:
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
       TOPIC: ${{ inputs.topic || '' }}
       RESUME_COUNT: ${{ inputs.resume_count || 0 }}
+      RESOLVED_SCENE_INDEX: ${{ inputs.resolved_scene_index || '' }}
+      RESOLVED_VIDEO_ID: ${{ inputs.resolved_video_id || '' }}
+      CONFIRM_AMBIGUOUS_SUBMISSION_RETRY: ${{ inputs.confirm_ambiguous_submission_retry || false }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -84,10 +102,16 @@ jobs:
           RESUME_RUN_ID: ${{ inputs.resume_run_id }}
           RESUME_RUN_ATTEMPT: ${{ inputs.resume_run_attempt || 1 }}
           RESUME_COUNT: ${{ inputs.resume_count || 0 }}
+          RESOLVED_SCENE_INDEX: ${{ inputs.resolved_scene_index || '' }}
+          RESOLVED_VIDEO_ID: ${{ inputs.resolved_video_id || '' }}
+          CONFIRM_AMBIGUOUS_SUBMISSION_RETRY: ${{ inputs.confirm_ambiguous_submission_retry || false }}
         run: |
           [[ -z "$RESUME_RUN_ID" || "$RESUME_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::resume_run_id must be numeric"; exit 1; }
           [[ "$RESUME_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || { echo "::error::resume_run_attempt must be a positive integer"; exit 1; }
           [[ "$RESUME_COUNT" =~ ^[0-2]$ ]] || { echo "::error::resume_count must be between 0 and 2"; exit 1; }
+          [[ -z "$RESOLVED_SCENE_INDEX" || ( "$RESOLVED_SCENE_INDEX" =~ ^[1-9][0-9]*$ && "$RESOLVED_SCENE_INDEX" -le 48 ) ]] || { echo "::error::resolved_scene_index must be between 1 and 48"; exit 1; }
+          [[ -z "$RESOLVED_VIDEO_ID" || ( -n "$RESOLVED_SCENE_INDEX" && "$RESOLVED_VIDEO_ID" =~ ^[A-Za-z0-9_-]{6,256}$ ) ]] || { echo "::error::resolved_video_id requires a valid scene index and video id"; exit 1; }
+          [[ "$CONFIRM_AMBIGUOUS_SUBMISSION_RETRY" != "true" || -z "$RESOLVED_VIDEO_ID" ]] || { echo "::error::Choose either an existing video_id or confirm no task exists, not both"; exit 1; }
 
       - name: Select a fresh daily CRAFTORIA workshop topic
         if: github.event_name == 'schedule'
