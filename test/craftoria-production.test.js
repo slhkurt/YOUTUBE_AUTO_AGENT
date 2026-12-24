@@ -205,6 +205,8 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   const production=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(recovery,/Resume failed Agnes production after transient provider queue errors/);
   assert.match(recovery,/video_queue_full/);
+  assert.ok(recovery.includes("Agnes video create scene .*HTTP 429"));
+  assert.ok(recovery.includes("Agnes video poll scene .*HTTP (408|425|429|500|502|503|504)"));
   assert.match(recovery,/resumeCount >= 2/);
   assert.match(recovery,/resume_run_id/);
   assert.match(recovery,/resume_run_attempt/);
