@@ -204,3 +204,14 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   assert.match(production,/resume_run_attempt/);
   assert.match(production,/craftoria-agnes-diagnostics-/);
 });
+
+test("CRAFTORIA public worker is blocked until the private YouTube test is approved",()=>{
+  const worker=fs.readFileSync(new URL("../.github/workflows/cloud-runner.yml",import.meta.url),"utf8");
+  const privateTest=fs.readFileSync(new URL("../.github/workflows/craftoria-test-upload.yml",import.meta.url),"utf8");
+  assert.match(worker,/CRAFTORIA_PUBLIC_RELEASE_APPROVED: \\$\\{\\{ vars\\.CRAFTORIA_PUBLIC_RELEASE_APPROVED \\}\\}/);
+  assert.match(worker,/process\.env\.CRAFTORIA_PUBLIC_RELEASE_APPROVED !== "true"/);
+  assert.match(worker,/enabled=false\\npipeline_ready=false/);
+  assert.match(worker,/private YouTube test upload/);
+  assert.match(privateTest,/privacyStatus:"private"/);
+  assert.match(privateTest,/processingStatus==="succeeded"/);
+});
