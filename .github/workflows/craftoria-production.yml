@@ -34,6 +34,21 @@ on:
         required: false
         type: number
         default: 0
+      resolved_scene_index:
+        description: "Scene number (1-48) when resolving an ambiguous Agnes task by its existing video_id"
+        required: false
+        type: string
+        default: ""
+      resolved_video_id:
+        description: "Existing Agnes video_id found in the provider dashboard; never enter a new API key here"
+        required: false
+        type: string
+        default: ""
+      confirm_ambiguous_submission_retry:
+        description: "Confirm the Agnes dashboard shows no task exists for the ambiguous scene, allowing a new submission"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,6 +70,9 @@ jobs:
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
       TOPIC: ${{ inputs.topic || '' }}
       RESUME_COUNT: ${{ inputs.resume_count || 0 }}
+      RESOLVED_SCENE_INDEX: ${{ inputs.resolved_scene_index || '' }}
+      RESOLVED_VIDEO_ID: ${{ inputs.resolved_video_id || '' }}
+      CONFIRM_AMBIGUOUS_SUBMISSION_RETRY: ${{ inputs.confirm_ambiguous_submission_retry || false }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -84,10 +102,20 @@ jobs:
           RESUME_RUN_ID: ${{ inputs.resume_run_id }}
           RESUME_RUN_ATTEMPT: ${{ inputs.resume_run_attempt || 1 }}
           RESUME_COUNT: ${{ inputs.resume_count || 0 }}
+          RESOLVED_SCENE_INDEX: ${{ inputs.resolved_scene_index || '' }}
+          RESOLVED_VIDEO_ID: ${{ inputs.resolved_video_id || '' }}
+          CONFIRM_AMBIGUOUS_SUBMISSION_RETRY: ${{ inputs.confirm_ambiguous_submission_retry || false }}
         run: |
           [[ -z "$RESUME_RUN_ID" || "$RESUME_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::resume_run_id must be numeric"; exit 1; }
           [[ "$RESUME_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || { echo "::error::resume_run_attempt must be a positive integer"; exit 1; }
           [[ "$RESUME_COUNT" =~ ^[0-2]$ ]] || { echo "::error::resume_count must be between 0 and 2"; exit 1; }
+          [[ -z "$RESOLVED_SCENE_INDEX" || ( "$RESOLVED_SCENE_INDEX" =~ ^[1-9][0-9]*$ && "$RESOLVED_SCENE_INDEX" -le 48 ) ]] || { echo "::error::resolved_scene_index must be between 1 and 48"; exit 1; }
+          [[ -z "$RESOLVED_VIDEO_ID" || ( -n "$RESOLVED_SCENE_INDEX" && "$RESOLVED_VIDEO_ID" =~ ^[A-Za-z0-9_-]{6,256}$ ) ]] || { echo "::error::resolved_video_id requires a valid scene index and video id"; exit 1; }
+          [[ -z "$RESOLVED_SCENE_INDEX" || -n "$RESOLVED_VIDEO_ID" ]] || { echo "::error::resolved_scene_index requires resolved_video_id"; exit 1; }
+          [[ "$CONFIRM_AMBIGUOUS_SUBMISSION_RETRY" != "true" || -z "$RESOLVED_VIDEO_ID" ]] || { echo "::error::Choose either an existing video_id or confirm no task exists, not both"; exit 1; }
+          if [[ -n "$RESOLVED_SCENE_INDEX" || -n "$RESOLVED_VIDEO_ID" || "$CONFIRM_AMBIGUOUS_SUBMISSION_RETRY" == "true" ]]; then
+            [[ -n "$RESUME_RUN_ID" ]] || { echo "::error::Ambiguous Agnes resolution inputs require resume_run_id"; exit 1; }
+          fi
 
       - name: Select a fresh daily CRAFTORIA workshop topic
         if: github.event_name == 'schedule'
@@ -121,24 +149,57 @@ jobs:
 
       - name: Validate restored checkpoint and reuse original brief
         if: inputs.resume_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          RESUME_RUN_ATTEMPT: ${{ inputs.resume_run_attempt || 1 }}
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs/promises";
+          const headers = {
+            Authorization: "Bearer " + process.env.GH_TOKEN,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"
+          };
+          const base = "https://api.github.com/repos/" + process.env.GITHUB_REPOSITORY;
+          const sourceResponse = await fetch(base + "/actions/runs/" + process.env.RESUME_RUN_ID, { headers });
+          if (!sourceResponse.ok) throw new Error("Could not verify source Agnes run: HTTP " + sourceResponse.status);
+          const sourceRun = await sourceResponse.json();
+          if (sourceRun.path !== ".github/workflows/craftoria-production.yml" ||
+              sourceRun.head_branch !== "main" ||
+              sourceRun.status !== "completed" ||
+              sourceRun.conclusion !== "failure" ||
+              Number(sourceRun.run_attempt || 1) !== Number(process.env.RESUME_RUN_ATTEMPT)) {
+            throw new Error("Resume source must be a failed CRAFTORIA production run from main with the exact run attempt.");
+          }
+          const artifactResponse = await fetch(base + "/actions/runs/" + process.env.RESUME_RUN_ID + "/artifacts?per_page=100", { headers });
+          if (!artifactResponse.ok) throw new Error("Could not verify source Agnes checkpoint artifact: HTTP " + artifactResponse.status);
+          const { artifacts = [] } = await artifactResponse.json();
+          const prefix = "craftoria-agnes-diagnostics-" + process.env.RESUME_RUN_ID + "-" + process.env.RESUME_RUN_ATTEMPT + "-resume-";
+          if (!artifacts.some(item => item.name.startsWith(prefix) && !item.expired)) {
+            throw new Error("Source run has no unexpired resumable Agnes checkpoint artifact.");
+          }
           const root = process.env.RUNNER_TEMP + "/craftoria-agnes-scenes";
           const jobPath = root + "/craftoria_job.json";
           const checkpointPath = root + "/scene-checkpoint.json";
           const job = JSON.parse(await fs.readFile(jobPath, "utf8"));
           const checkpoint = JSON.parse(await fs.readFile(checkpointPath, "utf8"));
+          const completedScenes = Array.isArray(checkpoint.scenes) ? checkpoint.scenes.filter(Boolean).length : -1;
           if (!Array.isArray(job.ai_scene_prompts) || job.ai_scene_prompts.length !== 48 ||
-              !Array.isArray(checkpoint.scenes) || checkpoint.total !== 48) {
-            throw new Error("Restored Agnes checkpoint is incomplete or incompatible; refusing to start duplicate generation.");
+              String(job.package_run_id || "") !== String(sourceRun.id) ||
+              Number(job.package_run_attempt || 1) !== Number(sourceRun.run_attempt || 1) ||
+              !Array.isArray(checkpoint.scenes) || checkpoint.scenes.length > 48 ||
+              checkpoint.total !== 48 || checkpoint.version !== 2 ||
+              Number(checkpoint.completed) !== completedScenes) {
+            throw new Error("Restored Agnes checkpoint is incomplete, mismatched to its source run, or incompatible; refusing to start duplicate generation.");
           }
           job.package_run_id = String(process.env.GITHUB_RUN_ID);
           job.package_run_attempt = Number(process.env.GITHUB_RUN_ATTEMPT || 1);
           job.resume_count = Number(process.env.RESUME_COUNT || 0);
           await fs.mkdir(process.env.RUNNER_TEMP + "/craftoria-agnes-input", { recursive: true });
           await fs.writeFile(process.env.RUNNER_TEMP + "/craftoria-agnes-input/craftoria_job.json", JSON.stringify(job, null, 2));
-          console.log("Original CRAFTORIA brief restored. Verified scenes will be checksum-checked before reuse.");
+          console.log("Verified failed source run and checkpoint artifact. Original CRAFTORIA brief restored; saved scenes will be checksum-checked before reuse.");
           NODE
 
       - name: Generate secure CRAFTORIA job brief
@@ -232,6 +293,7 @@ jobs:
           path: |
             ${{ runner.temp }}/craftoria-agnes-scenes/craftoria_job.json
             ${{ runner.temp }}/craftoria-agnes-scenes/scene-checkpoint.json
+            ${{ runner.temp }}/craftoria-agnes-scenes/submission-ledger.json
             ${{ runner.temp }}/craftoria-agnes-scenes/scenes/
           retention-days: 7
           if-no-files-found: ignore

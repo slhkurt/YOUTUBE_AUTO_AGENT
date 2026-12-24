@@ -232,7 +232,7 @@ jobs:
               const archivePath = path.join(directory, "logs.zip");
               await fs.writeFile(archivePath, archive);
               const logs = execFileSync("unzip", ["-p", archivePath], { encoding: "utf8", maxBuffer: 40 * 1024 * 1024 });
-              if (/video_queue_full|Agnes video create scene .*HTTP (429|503)|Agnes video poll scene .*HTTP (408|425|429|500|502|503|504)/i.test(logs)) {
+              if (/video_queue_full|Agnes video create scene .*HTTP 429|Agnes video poll scene .*HTTP (408|425|429|500|502|503|504)|Agnes video poll scene .* (fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timeout)|Agnes scene .* (did not complete with a downloadable URL|download failed: HTTP (408|425|429|500|502|503|504)|download network error)/i.test(logs)) {
                 transientProviderFailure = true;
                 break;
               }
