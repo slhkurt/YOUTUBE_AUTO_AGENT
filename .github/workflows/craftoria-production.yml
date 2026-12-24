@@ -185,9 +185,14 @@ jobs:
           const checkpointPath = root + "/scene-checkpoint.json";
           const job = JSON.parse(await fs.readFile(jobPath, "utf8"));
           const checkpoint = JSON.parse(await fs.readFile(checkpointPath, "utf8"));
+          const completedScenes = Array.isArray(checkpoint.scenes) ? checkpoint.scenes.filter(Boolean).length : -1;
           if (!Array.isArray(job.ai_scene_prompts) || job.ai_scene_prompts.length !== 48 ||
-              !Array.isArray(checkpoint.scenes) || checkpoint.scenes.length > 48 || checkpoint.total !== 48 || checkpoint.version !== 2) {
-            throw new Error("Restored Agnes checkpoint is incomplete or incompatible; refusing to start duplicate generation.");
+              String(job.package_run_id || "") !== String(sourceRun.id) ||
+              Number(job.package_run_attempt || 1) !== Number(sourceRun.run_attempt || 1) ||
+              !Array.isArray(checkpoint.scenes) || checkpoint.scenes.length > 48 ||
+              checkpoint.total !== 48 || checkpoint.version !== 2 ||
+              Number(checkpoint.completed) !== completedScenes) {
+            throw new Error("Restored Agnes checkpoint is incomplete, mismatched to its source run, or incompatible; refusing to start duplicate generation.");
           }
           job.package_run_id = String(process.env.GITHUB_RUN_ID);
           job.package_run_attempt = Number(process.env.GITHUB_RUN_ATTEMPT || 1);
