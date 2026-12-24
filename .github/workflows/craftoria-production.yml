@@ -121,16 +121,44 @@ jobs:
 
       - name: Validate restored checkpoint and reuse original brief
         if: inputs.resume_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          RESUME_RUN_ATTEMPT: ${{ inputs.resume_run_attempt || 1 }}
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs/promises";
+          const headers = {
+            Authorization: "Bearer " + process.env.GH_TOKEN,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"
+          };
+          const base = "https://api.github.com/repos/" + process.env.GITHUB_REPOSITORY;
+          const sourceResponse = await fetch(base + "/actions/runs/" + process.env.RESUME_RUN_ID, { headers });
+          if (!sourceResponse.ok) throw new Error("Could not verify source Agnes run: HTTP " + sourceResponse.status);
+          const sourceRun = await sourceResponse.json();
+          if (sourceRun.path !== ".github/workflows/craftoria-production.yml" ||
+              sourceRun.head_branch !== "main" ||
+              sourceRun.status !== "completed" ||
+              sourceRun.conclusion !== "failure" ||
+              Number(sourceRun.run_attempt || 1) !== Number(process.env.RESUME_RUN_ATTEMPT)) {
+            throw new Error("Resume source must be a failed CRAFTORIA production run from main with the exact run attempt.");
+          }
+          const artifactResponse = await fetch(base + "/actions/runs/" + process.env.RESUME_RUN_ID + "/artifacts?per_page=100", { headers });
+          if (!artifactResponse.ok) throw new Error("Could not verify source Agnes checkpoint artifact: HTTP " + artifactResponse.status);
+          const { artifacts = [] } = await artifactResponse.json();
+          const prefix = "craftoria-agnes-diagnostics-" + process.env.RESUME_RUN_ID + "-" + process.env.RESUME_RUN_ATTEMPT + "-resume-";
+          if (!artifacts.some(item => item.name.startsWith(prefix) && !item.expired)) {
+            throw new Error("Source run has no unexpired resumable Agnes checkpoint artifact.");
+          }
           const root = process.env.RUNNER_TEMP + "/craftoria-agnes-scenes";
           const jobPath = root + "/craftoria_job.json";
           const checkpointPath = root + "/scene-checkpoint.json";
           const job = JSON.parse(await fs.readFile(jobPath, "utf8"));
           const checkpoint = JSON.parse(await fs.readFile(checkpointPath, "utf8"));
           if (!Array.isArray(job.ai_scene_prompts) || job.ai_scene_prompts.length !== 48 ||
-              !Array.isArray(checkpoint.scenes) || checkpoint.total !== 48) {
+              !Array.isArray(checkpoint.scenes) || checkpoint.scenes.length > 48 || checkpoint.total !== 48) {
             throw new Error("Restored Agnes checkpoint is incomplete or incompatible; refusing to start duplicate generation.");
           }
           job.package_run_id = String(process.env.GITHUB_RUN_ID);
@@ -138,7 +166,7 @@ jobs:
           job.resume_count = Number(process.env.RESUME_COUNT || 0);
           await fs.mkdir(process.env.RUNNER_TEMP + "/craftoria-agnes-input", { recursive: true });
           await fs.writeFile(process.env.RUNNER_TEMP + "/craftoria-agnes-input/craftoria_job.json", JSON.stringify(job, null, 2));
-          console.log("Original CRAFTORIA brief restored. Verified scenes will be checksum-checked before reuse.");
+          console.log("Verified failed source run and checkpoint artifact. Original CRAFTORIA brief restored; saved scenes will be checksum-checked before reuse.");
           NODE
 
       - name: Generate secure CRAFTORIA job brief
