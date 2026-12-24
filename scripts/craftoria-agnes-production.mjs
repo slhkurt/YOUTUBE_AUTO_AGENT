@@ -201,7 +201,8 @@ const jobPath = path.resolve(arg("job"));
 const outputDir = path.resolve(arg("output"));
 const audioPath = path.resolve(arg("audio"));
 const selectedProvider = process.env.VIDEO_PROVIDER || "agnes";
-if (!["agnes", "bigmodel"].includes(selectedProvider)) throw new Error("VIDEO_PROVIDER must be agnes or bigmodel.");
+if (process.env.CRAFTORIA_FREE_ONLY === "true" && selectedProvider !== "agnes") throw new Error("CRAFTORIA_FREE_ONLY is enabled; alternate/paid providers are blocked.");
+if (!["agnes", "bigmodel"].includes(selectedProvider)) throw new Error("Unsupported VIDEO_PROVIDER.");
 const apiKey = selectedProvider === "bigmodel" ? process.env.ZHIPU_API_KEY : process.env.AGNES_API_KEY;
 if (!apiKey) throw new Error(selectedProvider === "bigmodel"
   ? "ZHIPU_API_KEY secret is missing. Add the BigModel API key to GitHub Actions secrets."
