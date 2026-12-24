@@ -159,3 +159,27 @@ test("CRAFTORIA has a manual one-clip Agnes API smoke test before full productio
   assert.match(script,/aspect_ratio: "9:16"/);
   assert.match(script,/duration < 4\.8/);
 });
+
+test("CRAFTORIA Agnes production shares bounded queue retries and restores verified scene checkpoints",()=>{
+  const script=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  const retry=fs.readFileSync(new URL("../lib/agnes-api.js",import.meta.url),"utf8");
+  assert.match(script,/requestAgnesJson/);
+  assert.match(script,/validateSavedScene/);
+  assert.match(script,/saveCheckpoint/);
+  assert.match(script,/Restored verified AI scene/);
+  assert.match(retry,/video_queue_full/);
+  assert.match(retry,/retryNetworkErrors/);
+  assert.match(retry,/retry budget exhausted/);
+  assert.match(workflow,/resume_run_id/);
+  assert.match(workflow,/actions\/download-artifact@v4/);
+  assert.match(workflow,/merge-multiple: true/);
+  assert.match(workflow,/craftoria-agnes-diagnostics-/);
+  assert.match(workflow,/scenes\//);
+});
+test("CRAFTORIA smoke test uses the same bounded Agnes retry policy as production",()=>{
+  const smoke=fs.readFileSync(new URL("../scripts/craftoria-agnes-smoke.mjs",import.meta.url),"utf8");
+  assert.match(smoke,/requestAgnesJson/);
+  assert.match(smoke,/maxAttempts: 7/);
+  assert.match(smoke,/maxElapsedMs: 8 \* 60 \* 1000/);
+});
