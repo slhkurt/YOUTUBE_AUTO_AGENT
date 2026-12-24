@@ -30,6 +30,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       FONT_PATH: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+      CRAFTORIA_PUBLIC_RELEASE_APPROVED: ${{ vars.CRAFTORIA_PUBLIC_RELEASE_APPROVED }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -69,8 +70,13 @@ jobs:
             });
             process.exit(0);
           }
+          if (process.env.CRAFTORIA_PUBLIC_RELEASE_APPROVED !== "true") {
+            await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=false\npipeline_ready=false\n"));
+            console.log("CRAFTORIA public worker güvenli biçimde durduruldu: özel YouTube test yüklemesi tamamlanıp CRAFTORIA_PUBLIC_RELEASE_APPROVED=true değişkeni açıkça ayarlanana kadar herkese açık yükleme yapılmayacak.");
+            process.exit(0);
+          }
           await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, "enabled=true\npipeline_ready=true\n"));
-          console.log("CRAFTORIA hattı açık; otomatik herkese açık yayın hazır.");
+          console.log("CRAFTORIA public release gate approved; today's verified package may proceed to the worker.");
           NODE
       - name: Verify today's fresh CRAFTORIA production artifact
         id: package

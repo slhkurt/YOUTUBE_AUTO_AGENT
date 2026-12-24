@@ -44,9 +44,12 @@ The daily cloud worker only starts when a successful production run for the curr
 2. In GitHub: repository **Settings → Secrets and variables → Actions → New repository secret**.
 3. Set the secret name to `AGNES_API_KEY` and paste the key as its value.
 4. Keep the existing `AUTOMATION_SECRET` and YouTube OAuth connection intact.
-5. First run **Actions → CRAFTORIA Agnes API smoke test → Run workflow**. It creates one 5-second 9:16 test clip and checks its media properties.\n6. After the smoke test passes, run **Actions → CRAFTORIA original AI production (Agnes) → Run workflow**. Verify the 48-scene artifact before relying on scheduled public releases.
+5. First run **Actions → CRAFTORIA Agnes API smoke test → Run workflow**. It creates one 5-second 9:16 test clip and checks its media properties.
+6. After the smoke test passes, run **Actions → CRAFTORIA original AI production (Agnes) → Run workflow**. Verify the 48-scene artifact, 4-minute master and four Shorts.
+7. Run **Actions → CRAFTORIA private YouTube upload test → Run workflow** with the successful production run ID. This uploads exactly one master as **private** and waits for YouTube processing to succeed.
+8. Only after that private test is verified, open **Settings → Secrets and variables → Actions → Variables**, create `CRAFTORIA_PUBLIC_RELEASE_APPROVED`, and set its value to `true`. Without this explicit release gate, the daily worker will not upload or publish publicly.
 
-The automation settings are enabled, but no new Agnes-generated production package or public release is claimed until the full API generation, rendering, artifact handoff and YouTube processing checks succeed. Agnes free quotas and model promotions can change. No paid video service is part of this workflow. TinyFish is not used.
+The automation settings are enabled, but no new Agnes-generated production package or public release is claimed until the full API generation, rendering, artifact handoff and YouTube processing checks succeed. Agnes free quotas and model promotions can change; check the provider's current quota before enabling repeated full production. No paid video service is part of this workflow. TinyFish is not used.
 
 ## Safety and schedule
 - Public publishing remains gated on a fresh, successful, current-day production artifact.

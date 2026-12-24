@@ -191,7 +191,11 @@ jobs:
           const response = await fetch(base + "/actions/workflows/craftoria-production.yml/runs?per_page=100", { headers });
           if (!response.ok) throw new Error("Agnes production run list failed: HTTP " + response.status);
           const { workflow_runs: runs = [] } = await response.json();
-          const production = runs.filter(run => run.path === ".github/workflows/craftoria-production.yml");
+          // Ignore skipped push-triggered workflow runs; they must not hide the last real scheduled/manual production attempt.
+          const production = runs.filter(run =>
+            run.path === ".github/workflows/craftoria-production.yml" &&
+            ["schedule", "workflow_dispatch"].includes(run.event)
+          );
           const active = production.find(run => ["queued", "in_progress"].includes(run.status));
           if (active) { console.log("Agnes production is already active; automatic continuation suppressed:", active.id); process.exit(0); }
           const latest = production.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];

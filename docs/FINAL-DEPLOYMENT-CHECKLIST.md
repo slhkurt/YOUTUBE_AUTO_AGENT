@@ -1,21 +1,26 @@
 # Son dağıtım ve canlıya geçiş kontrol listesi
 
-Bu belge, dağıtım öncesi işleri tekrar tekrar yapmamak ve son canlıya geçişi tek oturumda tamamlamak için tutulur.
+Bu liste kaynak kod entegrasyonu ile canlı servis doğrulamasını birbirinden ayırır. Bir CI başarısı, Agnes video üretiminin veya YouTube yüklemesinin başarılı olduğunu tek başına kanıtlamaz.
 
-## Dağıtım öncesi — kod ve altyapı
+## Kaynak kod ve CI
 
-- [x] YouTube içerik üretim akışı, liste dışı yükleme ve kullanıcı onaylı yayın akışı kaynak kodda.
-- [x] Kanal SEO taslağı ve Analytics/Reporting entegrasyonları kaynak kodda.
-- [x] Supabase tabloları, Reporting job migration'ı ve 10-45 dakika / 45-180 saniye süre sınırları uygulanmış.
-- [x] GitHub Actions bulut üretim ve Analytics senkronizasyon iş akışları tanımlı.
-- [x] Bulut üretim işçisi otomasyon kapalıyken elle tetiklemeyle başlatılamaz.
-- [x] Build, syntax, test ve dependency audit CI kontrolleri mevcut.
-- [x] Dependabot npm ve GitHub Actions bağımlılıklarını haftalık izler.
-- [ ] Son kod değişikliklerinin Vercel Production dağıtımının Ready olması ve canlı API doğrulaması.
+- [x] Agnes API için ortak ve sınırlı retry politikası eklendi.
+- [x] Başarılı AI sahneleri SHA-256, süre ve 9:16 kontrolleriyle checkpoint'e kaydediliyor.
+- [x] Başarısız üretimden sonra sahne checkpoint'i artifact üzerinden geri yüklenebiliyor.
+- [x] Agnes kuyruk/ağ hataları için en fazla iki otomatik devam denemesi eklendi.
+- [x] 48 sahne, 4 dakikalık master ve dört Shorts için paket doğrulaması mevcut.
+- [x] Günlük worker bugünün doğrulanmış paketini bulmadan yükleme yapmıyor.
+- [x] Özel YouTube test yüklemesi ve işleme doğrulaması workflow'u mevcut.
+- [x] Herkese açık worker, özel testten sonra açıkça ayarlanacak repository variable ile kilitlendi.
+- [x] Build, kalite, syntax, test ve dependency audit kontrolleri CI'da çalışıyor.
+- [ ] Vercel Production dağıtımı ve canlı API kontrolü tamamlanmalı.
+- [ ] Agnes smoke test ve tam medya üretimi başarılı olmalı.
+- [ ] Özel YouTube test yüklemesi işleme aşamasını başarıyla tamamlamalı.
+- [ ] Kullanıcı onayıyla public-release repository variable açılmalı.
 
-## Son dağıtım öncesi Vercel ortam değişkenleri
+## Vercel Production ortam değişkenleri
 
-Vercel Project Settings → Environment Variables bölümünde Production hedefi için aşağıdakilerin varlığını doğrula. Değerleri GitHub'a veya sohbetlere yazma:
+Vercel → Project Settings → Environment Variables bölümünde Production hedefi için aşağıdakileri doğrula. Değerleri GitHub'a veya sohbetlere yazma:
 
 - `APP_ACCESS_PASSWORD`
 - `SESSION_SECRET`
@@ -25,31 +30,36 @@ Vercel Project Settings → Environment Variables bölümünde Production hedefi
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
 - `GOOGLE_REDIRECT_URI` — üretim alan adındaki `/api/youtube/callback` ile birebir eşleşmeli
-- `TOKEN_ENCRYPTION_SECRET` — 64 hex karakter
+- `TOKEN_ENCRYPTION_SECRET`
 - `AUTOMATION_SECRET`
-- `GEMINI_MODEL` (isteğe bağlı; varsayılan model kullanılabilir)
 
-GitHub Actions repository secrets:
-- `AUTOMATION_SECRET` — Vercel'deki değerle aynı
-- `VERCEL_AUTOMATION_BYPASS_SECRET` — Vercel Deployment Protection bypass secret
+## GitHub Actions secrets ve variables
 
-## Dağıtım sonrası — tek seferlik canlı bağlantı
+**Repository secrets:**
+- `AUTOMATION_SECRET` — Vercel Production'daki değerle aynı.
+- `AGNES_API_KEY` — Agnes Video API erişimi.
 
-1. Vercel Production dağıtımının Ready olduğunu ve üretim URL'sinde `/api/health` yanıtının sağlıklı olduğunu doğrula.
-2. Yönetim paneline giriş yap; otomasyonun hâlâ kapalı (`enabled=false`) ve görünürlüğün `unlisted` olduğunu doğrula.
-3. Google OAuth ile YouTube kanalını yeniden bağla. İzin ekranında `youtube.force-ssl` ve `yt-analytics.readonly` dahil istenen izinleri kabul et. Callback sonrası bağlantı kapsamlarında `youtube.force-ssl` bulunduğunu doğrula.
-4. Kanal başlığı, mevcut açıklaması, mevcut marka anahtar kelimeleri ve kanal kimliğini okuyarak yedekle/doğrula. Kanal SEO taslağını yalnızca bu doğrulama tamamlandıktan sonra, daha önce verilmiş açık kullanıcı onayı kapsamında uygula.
-5. Analytics senkronizasyonunu bir kez çalıştır. İlk rapor/CTR verisinin YouTube tarafından hazırlanması gecikebilir; boş ilk sonuç otomatik olarak arıza anlamına gelmez.
-6. GitHub Actions'ta Cloud video worker için yalnızca render smoke testini çalıştır. Gemini senaryo testi ayrıca kota tükettiği için yalnızca ihtiyaç varsa çalıştır.
-7. Analytics sync workflow'unun başarılı HTTP yanıtını ve Supabase kayıtlarını doğrula. Reporting API raporu oluşana kadar job durumu beklemede kalabilir.
+**Repository variable:**
+- `CRAFTORIA_PUBLIC_RELEASE_APPROVED` — yalnızca özel YouTube test yüklemesi ve işleme doğrulandıktan sonra `true` yapılmalı. Değişken yoksa veya `true` değilse public worker güvenli biçimde atlanır.
 
-## Güvenli yayın ilkeleri
+## Canlı doğrulama sırası
 
-- Otomasyon varsayılan olarak kapalı kalır.
-- Otomasyon etkinleştirilse bile içerikler otomatik olarak herkese açık yapılmaz; her video için panelden açık onay zorunludur.
-- API ve veritabanı görünürlüğü varsayılan olarak `unlisted` kalır.
-- Üretilen videolar liste dışı kalır.
-- Herkese açık yayın için panelde her iş özelinde açık onay gerekir.
-- İlk canlı doğrulamalar tamamlanmadan otomasyon etkinleştirilmez.
-- Kullanıcı ayrıca onay vermedikçe günlük üretim otomasyonu açılmaz.
-- Bu kontrol listesindeki son dağıtım ve OAuth adımları tamamlanmadan entegrasyonlar canlıda çalışıyor kabul edilmez.
+1. Vercel Production deployment durumunun Ready olduğunu ve `/api/health` yanıtının sağlıklı olduğunu doğrula.
+2. Supabase migration'larının güncel olduğunu ve RLS/service-role erişiminin doğru yapılandırıldığını doğrula.
+3. Google OAuth ile doğru YouTube kanalını bağla; `youtube.force-ssl` ve `yt-analytics.readonly` izinlerini doğrula.
+4. Agnes smoke testini çalıştır. Başarısızsa 503 kuyruk yoğunluğu gibi geçici hatalarda retry sisteminin davranışını kontrol et.
+5. Agnes tam üretim workflow'unu çalıştır. 48 sahnenin, manifestin, 4 dakikalık master'ın ve dört 60 saniyelik Shorts'un artifact içinde bulunduğunu doğrula.
+6. Private YouTube upload testini üretim run ID'siyle çalıştır. Tek ana video `private` olarak yüklenmeli, doğru kanala ait olmalı ve YouTube processing durumu `succeeded` olmalı.
+7. Bu doğrulamalar tamamlandıktan sonra kullanıcının açık onayıyla `CRAFTORIA_PUBLIC_RELEASE_APPROVED=true` repository variable'ını oluştur.
+8. Günlük üretim ve worker schedule'larının çalıştığını, worker'ın yalnızca aynı İstanbul takvim gününe ait başarılı artifact'i kullandığını doğrula.
+9. Analytics/Reporting workflow'unun başarılı HTTP yanıtını ve Supabase kayıtlarını kontrol et. İlk CTR raporunun hazırlanması gecikebilir.
+
+## Güvenli yayın ve maliyet ilkeleri
+
+- Public worker; otomasyon etkinliği, pipeline hazır durumu, `visibility=public`, açık repository variable ve bugünün doğrulanmış artifact'i birlikte sağlanmadan çalışmaz.
+- Özel test doğrulanmadan herkese açık YouTube yüklemesi yapılmaz.
+- Başarısız veya eksik üretim paketinde dünkü medya kullanılmaz.
+- Agnes'in ücretsiz kotası sınırsız değildir; günlük 48 sahnelik üretim öncesi güncel hesap kotası kontrol edilmelidir.
+- Hiçbir ücretli sağlayıcı varsayılan olarak etkinleştirilmez.
+- CI başarısı, video üretimi, YouTube yüklemesi, YouTube işleme veya public yayın başarısı anlamına gelmez.
+

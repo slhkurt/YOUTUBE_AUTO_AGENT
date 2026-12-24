@@ -200,7 +200,23 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   assert.match(recovery,/resume_run_attempt/);
   assert.match(recovery,/actions\/workflows\/craftoria-production\.yml\/dispatches/);
   assert.match(recovery,/latest\.conclusion !== "failure"/);
+  assert.match(recovery,/\["schedule", "workflow_dispatch"\]\.includes\(run\.event\)/);
+  assert.match(recovery,/Ignore skipped push-triggered workflow runs/);
   assert.match(production,/resume_count/);
   assert.match(production,/resume_run_attempt/);
   assert.match(production,/craftoria-agnes-diagnostics-/);
+});
+
+test("CRAFTORIA public worker is blocked until the private YouTube test is approved",()=>{
+  const worker=fs.readFileSync(new URL("../.github/workflows/cloud-runner.yml",import.meta.url),"utf8");
+  const privateTest=fs.readFileSync(new URL("../.github/workflows/craftoria-test-upload.yml",import.meta.url),"utf8");
+  const privateUploadScript=fs.readFileSync(new URL("../scripts/craftoria-test-upload.mjs",import.meta.url),"utf8");
+  assert.match(worker,/CRAFTORIA_PUBLIC_RELEASE_APPROVED: \$\{\{ vars\.CRAFTORIA_PUBLIC_RELEASE_APPROVED \}\}/);
+  assert.match(worker,/process\.env\.CRAFTORIA_PUBLIC_RELEASE_APPROVED !== "true"/);
+  assert.match(worker,/enabled=false\\npipeline_ready=false/);
+  assert.match(worker,/özel YouTube test yüklemesi tamamlanıp/);
+  assert.match(privateTest,/workflow_dispatch/);
+  assert.match(privateTest,/source_run_id/);
+  assert.match(privateUploadScript,/privacyStatus:"private"/);
+  assert.match(privateUploadScript,/processingStatus==="succeeded"/);
 });
