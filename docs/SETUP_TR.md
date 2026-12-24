@@ -61,7 +61,7 @@ Günlük worker; otomasyonun etkin olmasını, CRAFTORIA pipeline ayarının haz
 
 Agnes `video_queue_full` / HTTP 503 döndürürse ortak retry katmanı `Retry-After` başlığını ve artan bekleme sürelerini kullanır. Başarılı sahneler SHA-256, süre ve 9:16 ölçüleriyle doğrulanarak checkpoint'e kaydedilir.
 
-Üretim geçici kuyruk/ağ hatasıyla kesilirse recovery workflow en fazla iki otomatik devam denemesi yapabilir. Önceden doğrulanmış sahneler yeniden üretilmez; yalnızca eksik veya doğrulamadan geçmeyen sahneler üretilir. Kimlik doğrulama ve kalıcı istek hataları otomatik tekrar edilmez. Başarısız üretim artifact'leri yedi gün saklanır.
+Üretim geçici kuyruk/ağ hatasıyla kesilirse recovery workflow en fazla iki otomatik devam denemesi yapabilir. Önceden doğrulanmış sahneler yeniden üretilmez; kabul edilmiş Agnes görevleri video_id üzerinden aynı görevden devam eder. Video oluşturma isteğinin sonucu ağ hatası nedeniyle belirsiz kalırsa submission ledger bu sahneyi kilitler; Agnes panelinden görev kontrol edilmeden yeniden gönderim yapılmaz. Kimlik doğrulama ve kalıcı istek hataları otomatik tekrar edilmez. Başarısız üretim artifact'leri yedi gün saklanır.
 
 ## 8. Eski yerel çalıştırma
 
