@@ -19,8 +19,8 @@ test("CRAFTORIA production is locked to the free/default Agnes route",()=>{
   assert.match(script,/selectedProvider !== "agnes"/);
   assert.match(script,/const apiKey = process\.env\.AGNES_API_KEY/);
   assert.match(script,/provider !== "agnes"/);
-  assert.match(script,/alternate\/paid providers are blocked/);
-  assert.match(script,/saved alternate-provider tasks cannot be resumed/);
+  assert.match(script,/Unsupported VIDEO_PROVIDER; only free\/default Agnes is allowed/);
+  assert.match(script,/CRAFTORIA_FREE_ONLY is mandatory; alternate-provider tasks cannot be resumed/);
   assert.match(script,/agnes-video-2\.5-flash/);
   assert.match(script,/seconds: "5"/);
   assert.match(script,/aspect_ratio: "9:16"/);
