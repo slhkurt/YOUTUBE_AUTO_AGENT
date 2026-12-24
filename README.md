@@ -45,7 +45,7 @@ The daily cloud worker only starts when a successful production run for the curr
 3. Set the secret name to `AGNES_API_KEY` and paste the key as its value.
 4. Keep the existing `AUTOMATION_SECRET` and YouTube OAuth connection intact.
 5. Run **Actions → CRAFTORIA Agnes API smoke test** or **Actions → CRAFTORIA BigModel CogVideoX-Flash smoke test**. Each creates one 5-second portrait test clip and checks its media properties. BigModel requires the `ZHIPU_API_KEY` secret.
-6. After the chosen provider's smoke test passes, run **Actions → CRAFTORIA original AI production (Agnes / BigModel) → Run workflow**, select the same `video_provider`, and verify the 48-scene artifact, 4-minute master and four Shorts.
+6. After the chosen provider's smoke test passes, run **Actions → CRAFTORIA original AI production (Agnes / BigModel) → Run workflow**, select the same `video_provider`, and verify the 48-scene artifact, 4-minute master and four Shorts. To make scheduled runs use BigModel after its smoke test passes, set repository variable `CRAFTORIA_VIDEO_PROVIDER=bigmodel`; the default remains `agnes`.
 7. Run **Actions → CRAFTORIA private YouTube upload test → Run workflow** with the successful production run ID. This uploads exactly one master as **private** and waits for YouTube processing to succeed.
 8. Only after that private test is verified, open **Settings → Secrets and variables → Actions → Variables**, create `CRAFTORIA_PUBLIC_RELEASE_APPROVED`, and set its value to `true`. Without this explicit release gate, the daily worker will not upload or publish publicly.
 
