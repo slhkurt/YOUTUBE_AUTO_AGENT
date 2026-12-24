@@ -59,7 +59,7 @@ async function validateSavedScene(scene, prompt, expectedFile, outputDir) {
 
 async function saveCheckpoint(file, scenes) {
   const temporary = file + ".tmp";
-  await fs.writeFile(temporary, JSON.stringify({ completed: scenes.length, total: 48, scenes }, null, 2));
+  await fs.writeFile(temporary, JSON.stringify({ completed: scenes.filter(Boolean).length, total: 48, scenes }, null, 2));
   await fs.rename(temporary, file);
 }
 
@@ -137,8 +137,8 @@ for (let i = 0; i < job.ai_scene_prompts.length; i++) {
   const expectedFile = "scene-" + String(i + 1).padStart(3, "0") + ".mp4";
   const cached = await validateSavedScene(savedScenes[i], prompt, expectedFile, outputDir);
   if (cached) {
-    scenes.push(cached);
-    console.log("Restored verified AI scene:", scenes.length + "/48", cached.sha256);
+    scenes[i] = cached;
+    console.log("Restored verified AI scene:", (i + 1) + "/48", cached.sha256);
   }
 }
 await saveCheckpoint(checkpointPath, scenes);
@@ -153,7 +153,7 @@ for (let i = 0; i < job.ai_scene_prompts.length; i++) {
   lastSubmissionAt = Date.now();
   const scene = await generateOne(prompt, i + 1, file, apiKey);
   scenes[i] = scene;
-  await saveCheckpoint(checkpointPath, scenes.filter(Boolean));
+  await saveCheckpoint(checkpointPath, scenes);
   console.log("Validated AI scene:", i + 1 + "/48", scene.duration_seconds.toFixed(2) + "s", scene.sha256);
 }
 const audioFile = path.join(outputDir, "workshop-audio.wav");
