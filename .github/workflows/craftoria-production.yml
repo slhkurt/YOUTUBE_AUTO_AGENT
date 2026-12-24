@@ -43,17 +43,17 @@ on:
         type: number
         default: 0
       resolved_scene_index:
-        description: "Scene number (1-48) when resolving an ambiguous Agnes task by its existing video_id"
+        description: "Scene number (1-48) when resolving an ambiguous provider task by its existing task ID"
         required: false
         type: string
         default: ""
       resolved_video_id:
-        description: "Existing Agnes video_id found in the provider dashboard; never enter a new API key here"
+        description: "Existing provider task ID found in the provider dashboard; never enter an API key here"
         required: false
         type: string
         default: ""
       confirm_ambiguous_submission_retry:
-        description: "Confirm the Agnes dashboard shows no task exists for the ambiguous scene, allowing a new submission"
+        description: "Confirm the selected provider dashboard shows no task exists for the ambiguous scene, allowing a new submission"
         required: false
         type: boolean
         default: false
