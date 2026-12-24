@@ -73,6 +73,7 @@ async function saveCheckpoint(file, scenes) {
 
 async function generateOne(prompt, index, outputFile, _apiKey, ledger, ledgerPath, existingSubmission = null) {
   const provider = existingSubmission?.provider || (existingSubmission ? "agnes" : (process.env.VIDEO_PROVIDER || "agnes"));
+  if (process.env.CRAFTORIA_FREE_ONLY === "true" && provider !== "agnes") throw new Error("CRAFTORIA_FREE_ONLY is enabled; saved alternate-provider tasks cannot be resumed.");
   if (!["agnes", "bigmodel"].includes(provider)) throw new Error("Unsupported CRAFTORIA VIDEO_PROVIDER: " + provider);
   const providerKey = provider === "bigmodel" ? process.env.ZHIPU_API_KEY : process.env.AGNES_API_KEY;
   if (!providerKey) throw new Error(provider === "bigmodel"
