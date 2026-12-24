@@ -39,14 +39,13 @@ Supabase Dashboard → Project Settings → API → Data API bölümünde gereke
 GitHub deposunda **Settings → Secrets and variables → Actions → Secrets** bölümünde şu secret'lar bulunmalıdır:
 - `AUTOMATION_SECRET` — Vercel Production'daki değerle aynı.
 - `AGNES_API_KEY` — Agnes Video API anahtarı (Agnes sağlayıcısı seçilirse).
-- `ZHIPU_API_KEY` — BigModel CogVideoX-Flash API anahtarı (BigModel sağlayıcısı seçilirse).
 
 API anahtarlarını kaynak koda, workflow dosyalarına veya sohbete yazmayın. Yalnızca Agnes ücretsiz/varsayılan erişimi kullanılacaktır. Ücretli veya alternatif sağlayıcı seçimi workflow'da engellenmiştir. Agnes ücretsiz kotası ve kuyruk kapasitesi değişebilir; günlük 48 sahnelik üretimi etkinleştirmeden önce güncel kotayı kontrol edin. Ücretsiz kullanım sınırsız veya kesintisiz değildir.
 
 ## 5. İlk test ve üretim sırası
 
-1. Agnes için **Actions → CRAFTORIA Agnes API smoke test → Run workflow** veya BigModel için **Actions → CRAFTORIA BigModel CogVideoX-Flash smoke test → Run workflow** çalıştırın. Her ikisi de tek bir 5 saniyelik portre klip üretir ve MP4 özelliklerini doğrular. BigModel testi için `ZHIPU_API_KEY` secret'ı gerekir.
-2. Seçtiğiniz sağlayıcının smoke testi başarılı olursa **Actions → CRAFTORIA original AI production (Agnes / BigModel) → Run workflow** çalıştırın ve `video_provider` alanında aynı sağlayıcıyı seçin. Günlük zamanlanmış üretimin de BigModel kullanmasını istiyorsanız **Settings → Secrets and variables → Actions → Variables** bölümünde `CRAFTORIA_VIDEO_PROVIDER=bigmodel` oluşturun; varsayılan değer `agnes` olarak kalır. 48 özgün 5 saniyelik sahne üretilir; 4 dakikalık master ve aynı projeden dört 60 saniyelik Shorts oluşturulur. Başarılı paket `craftoria-ready-media-<run_id>` adlı 7 günlük GitHub artifact olarak saklanır.
+1. **Actions → CRAFTORIA Agnes API smoke test → Run workflow** çalıştırın. Tek bir 5 saniyelik portre klip üretir ve MP4 özelliklerini doğrular.
+2. Smoke testi başarılı olursa **Actions → CRAFTORIA original AI production (free Agnes tier only) → Run workflow** çalıştırın. Üretim yalnızca ücretsiz/varsayılan Agnes erişimini kullanır; ücretli veya alternatif sağlayıcıya geçiş kapalıdır. 48 sahne, 4 dakikalık master ve dört Shorts oluşturulur. Paket 7 günlük GitHub artifact olarak saklanır.
 3. Başarılı üretim çalışmasının ID'sini alıp **Actions → CRAFTORIA private YouTube upload test → Run workflow** çalıştırın. Bu test yalnızca ana videoyu YouTube'a `private` olarak yükler; kanal sahipliğini ve YouTube işleme durumunun `succeeded` olduğunu doğrular.
 4. Özel test başarıyla tamamlandıktan sonra **Settings → Secrets and variables → Actions → Variables** bölümünde `CRAFTORIA_PUBLIC_RELEASE_APPROVED` adlı repository variable oluşturup değerini `true` yapın. Bu değişken ayarlanmadan günlük worker herkese açık yükleme yapmaz.
 
