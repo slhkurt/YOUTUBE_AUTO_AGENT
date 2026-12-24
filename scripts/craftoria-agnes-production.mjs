@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
+import { requestAgnesJson } from "../lib/agnes-api.js";
 
 const BASE = (process.env.AGNES_BASE_URL || "https://apihub.agnes-ai.com/v1").replace(/\/$/, "");
 const MODEL = "agnes-video-2.5-flash";
@@ -20,30 +21,46 @@ function run(command, args) {
 }
 
 async function requestJson(url, options = {}, label = "Agnes API") {
-  let lastError;
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    try {
-      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(90000) });
-      const body = await response.json().catch(() => ({}));
-      if (response.ok) return body;
-      const message = label + " HTTP " + response.status + ": " + JSON.stringify(body).slice(0, 1200);
-      if (![408, 425, 429, 500, 502, 503, 504, 520, 522, 524].includes(response.status) || attempt === 5) {
-        throw new Error(message);
-      }
-      const retryAfter = Number(response.headers.get("retry-after") || 0);
-      lastError = new Error(message);
-      await sleep(Math.max(retryAfter * 1000, Math.min(120000, 15000 * 2 ** (attempt - 1))));
-    } catch (error) {
-      lastError = error;
-      if (attempt === 5 || !/fetch failed|network|socket|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR|timeout/i.test(String(error?.message || error))) throw error;
-      await sleep(Math.min(60000, 5000 * 2 ** (attempt - 1)));
-    }
-  }
-  throw lastError;
+  return requestAgnesJson(url, options, {
+    label,
+    maxAttempts: 7,
+    baseDelayMs: 10000,
+    maxDelayMs: 120000,
+    maxElapsedMs: 8 * 60 * 1000,
+    timeoutMs: 90000,
+    retryNetworkErrors: String(options.method || "GET").toUpperCase() !== "POST",
+    onRetry: event => console.warn("Agnes geçici kapasite/ağ hatası; güvenli tekrar denenecek:", {
+      label, attempt: event.attempt, nextAttempt: event.nextAttempt,
+      delaySeconds: Math.ceil(event.delayMs / 1000), status: event.status, code: event.providerCode
+    })
+  });
 }
 
 function findVideoId(data) {
   return data?.video_id || data?.data?.video_id || data?.id || data?.data?.id || data?.task_id || data?.data?.task_id || "";
+}
+
+async function validateSavedScene(scene, prompt, expectedFile, outputDir) {
+  if (!scene || scene.file !== expectedFile || scene.prompt !== prompt || !/^[a-f0-9]{64}$/i.test(String(scene.sha256 || ""))) return null;
+  const file = path.join(outputDir, "scenes", expectedFile);
+  try {
+    const stat = await fs.stat(file);
+    if (stat.size < 10000 || await hash(file) !== scene.sha256) return null;
+    const raw = await run("ffprobe", ["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",file]);
+    const probe = JSON.parse(raw), stream = (probe.streams || []).find(item => item.codec_type === "video");
+    const duration = Number(probe.format?.duration || 0);
+    const width = Number(stream?.width || 0), height = Number(stream?.height || 0);
+    if (!stream || duration < 4.8 || duration > 5.2 || !height || Math.abs(width / height - 9 / 16) > 0.03) return null;
+    return scene;
+  } catch {
+    return null;
+  }
+}
+
+async function saveCheckpoint(file, scenes) {
+  const temporary = file + ".tmp";
+  await fs.writeFile(temporary, JSON.stringify({ completed: scenes.length, total: 48, scenes }, null, 2));
+  await fs.rename(temporary, file);
 }
 
 async function generateOne(prompt, index, outputFile, apiKey) {
@@ -107,20 +124,37 @@ if (!Array.isArray(job.ai_scene_prompts) || job.ai_scene_prompts.length !== 48) 
 if (!Array.isArray(job.short_segments) || job.short_segments.length !== 4) throw new Error("CRAFTORIA requires exactly four Shorts highlights.");
 await fs.mkdir(path.join(outputDir, "scenes"), { recursive: true });
 await fs.copyFile(audioPath, path.join(outputDir, "workshop-audio.wav"));
+const savedJobPath = path.join(outputDir, "craftoria_job.json");
+await fs.copyFile(jobPath, savedJobPath);
+const checkpointPath = path.join(outputDir, "scene-checkpoint.json");
 const audioInfo = job.audio || {};
+const savedCheckpoint = await fs.readFile(checkpointPath, "utf8").then(JSON.parse).catch(() => null);
+const savedScenes = Array.isArray(savedCheckpoint?.scenes) ? savedCheckpoint.scenes : [];
 const scenes = [];
-let lastSubmissionAt = 0;
 for (let i = 0; i < job.ai_scene_prompts.length; i++) {
-  const wait = Math.max(0, 65000 - (Date.now() - lastSubmissionAt));
-  if (wait) await sleep(wait);
   const prompt = String(job.ai_scene_prompts[i] || "").trim();
   if (prompt.length < 20 || !/no faces?/i.test(prompt) || !/no text/i.test(prompt)) throw new Error("CRAFTORIA scene prompt " + (i + 1) + " is missing no-face/no-text safety constraints.");
-  const file = path.join(outputDir, "scenes", "scene-" + String(i + 1).padStart(3, "0") + ".mp4");
+  const expectedFile = "scene-" + String(i + 1).padStart(3, "0") + ".mp4";
+  const cached = await validateSavedScene(savedScenes[i], prompt, expectedFile, outputDir);
+  if (cached) {
+    scenes.push(cached);
+    console.log("Restored verified AI scene:", scenes.length + "/48", cached.sha256);
+  }
+}
+await saveCheckpoint(checkpointPath, scenes);
+let lastSubmissionAt = 0;
+for (let i = 0; i < job.ai_scene_prompts.length; i++) {
+  const prompt = String(job.ai_scene_prompts[i] || "").trim();
+  const expectedFile = "scene-" + String(i + 1).padStart(3, "0") + ".mp4";
+  if (scenes[i]?.file === expectedFile && scenes[i]?.prompt === prompt) continue;
+  const wait = Math.max(0, 65000 - (Date.now() - lastSubmissionAt));
+  if (wait) await sleep(wait);
+  const file = path.join(outputDir, "scenes", expectedFile);
   lastSubmissionAt = Date.now();
   const scene = await generateOne(prompt, i + 1, file, apiKey);
-  scenes.push(scene);
-  await fs.writeFile(path.join(outputDir, "scene-checkpoint.json"), JSON.stringify({ completed: scenes.length, total: 48, scenes }, null, 2));
-  console.log("Validated AI scene:", scenes.length + "/48", scene.duration_seconds.toFixed(2) + "s", scene.sha256);
+  scenes[i] = scene;
+  await saveCheckpoint(checkpointPath, scenes.filter(Boolean));
+  console.log("Validated AI scene:", i + 1 + "/48", scene.duration_seconds.toFixed(2) + "s", scene.sha256);
 }
 const audioFile = path.join(outputDir, "workshop-audio.wav");
 const audioStat = await fs.stat(audioFile);
