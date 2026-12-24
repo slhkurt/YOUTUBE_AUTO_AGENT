@@ -1,6 +1,6 @@
 # Kurulum rehberi (Türkçe)
 
-Bu rehber mevcut CRAFTORIA hattını esas alır: Agnes Video API veya alternatif BigModel CogVideoX-Flash, GitHub Actions, Vercel, Supabase ve YouTube Data API. Kaggle ve Termux günlük üretim için kullanılmaz.
+Bu rehber mevcut CRAFTORIA hattını esas alır: yalnızca ücretsiz/varsayılan Agnes Video API, GitHub Actions, Vercel, Supabase ve YouTube Data API. Kaggle ve Termux günlük üretim için kullanılmaz.
 
 ## 1. Vercel ve uygulama ortamı
 
@@ -41,7 +41,7 @@ GitHub deposunda **Settings → Secrets and variables → Actions → Secrets** 
 - `AGNES_API_KEY` — Agnes Video API anahtarı (Agnes sağlayıcısı seçilirse).
 - `ZHIPU_API_KEY` — BigModel CogVideoX-Flash API anahtarı (BigModel sağlayıcısı seçilirse).
 
-API anahtarlarını kaynak koda, workflow dosyalarına veya sohbete yazmayın. Agnes'in ücretsiz erişim kotası ve BigModel CogVideoX-Flash modelinin hesap/istek limitleri değişebilir; günlük 48 sahnelik üretimi etkinleştirmeden önce hesabınızdaki güncel kotayı kontrol edin. Ücretsiz kullanım sınırsız veya kesintisiz kabul edilmemelidir.
+API anahtarlarını kaynak koda, workflow dosyalarına veya sohbete yazmayın. Yalnızca Agnes ücretsiz/varsayılan erişimi kullanılacaktır. Ücretli veya alternatif sağlayıcı seçimi workflow'da engellenmiştir. Agnes ücretsiz kotası ve kuyruk kapasitesi değişebilir; günlük 48 sahnelik üretimi etkinleştirmeden önce güncel kotayı kontrol edin. Ücretsiz kullanım sınırsız veya kesintisiz değildir.
 
 ## 5. İlk test ve üretim sırası
 
@@ -60,7 +60,7 @@ Günlük worker; otomasyonun etkin olmasını, CRAFTORIA pipeline ayarının haz
 
 ## 7. Hata kurtarma ve devam
 
-Agnes veya BigModel geçici kapasite/istek limiti hatası döndürürse ortak retry katmanı `Retry-After` başlığını ve artan bekleme sürelerini kullanır. Başarılı sahneler SHA-256, süre ve 9:16 ölçüleriyle doğrulanarak checkpoint'e kaydedilir.
+Agnes ücretsiz erişimi geçici kapasite/istek limiti hatası döndürürse ortak retry katmanı `Retry-After` başlığını ve artan bekleme sürelerini kullanır. Başarılı sahneler SHA-256, süre ve 9:16 ölçüleriyle doğrulanarak checkpoint'e kaydedilir.
 
 Üretim geçici kuyruk/ağ hatasıyla kesilirse recovery workflow en fazla iki otomatik devam denemesi yapabilir. Önceden doğrulanmış sahneler yeniden üretilmez; kabul edilmiş Agnes görevleri video_id üzerinden aynı görevden devam eder. Video oluşturma isteğinin sonucu ağ hatası nedeniyle belirsiz kalırsa submission ledger bu sahneyi kilitler; seçilen sağlayıcının görev panelinden görev kontrol edilmeden yeniden gönderim yapılmaz. Panelde görev görünüyorsa manuel devam sırasında `resolved_scene_index` ve mevcut `resolved_video_id` girilerek aynı görevden devam edilir. Panelde görev bulunmadığı doğrulanırsa yalnızca o zaman `confirm_ambiguous_submission_retry=true` seçilerek yeni gönderime izin verilir. Kimlik doğrulama ve kalıcı istek hataları otomatik tekrar edilmez. Başarısız üretim artifact'leri yedi gün saklanır.
 
