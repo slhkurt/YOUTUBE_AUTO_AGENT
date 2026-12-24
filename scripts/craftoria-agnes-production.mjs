@@ -82,10 +82,11 @@ async function generateOne(prompt, index, outputFile, _apiKey, ledger, ledgerPat
   const digest = promptHash(prompt);
   const videoId = existingSubmission?.video_id || "";
   const model = provider === "bigmodel" ? "cogvideox-flash" : "agnes-video-2.5-flash";
-  const providerPrompt = prompt + ". Vertical 9:16 portrait composition, realistic documentary macro cinematography, authentic workshop, natural hands and tools only, no faces, no text, no logos, no watermark.";
-  if (provider === "bigmodel" && providerPrompt.length > 512) {
-    throw new Error("BigModel CogVideoX-Flash prompts are limited to 512 characters; scene " + index + " is " + providerPrompt.length + " characters.");
-  }
+  const providerSuffix = ". Vertical 9:16 realistic workshop macro; hands/tools only; no faces, text, logos or watermark.";
+  const providerPrompt = provider === "bigmodel"
+    ? prompt.slice(0, Math.max(0, 512 - providerSuffix.length)).replace(/\\s+\\S*$/, "").trimEnd() + providerSuffix
+    : prompt + ". Vertical 9:16 portrait composition, realistic documentary macro cinematography, authentic workshop, natural hands and tools only, no faces, no text, no logos, no watermark.";
+  if (provider === "bigmodel" && providerPrompt.length > 512) throw new Error("BigModel CogVideoX-Flash prompt length exceeded the documented 512-character limit.");
 
   if (existingSubmission && (existingSubmission.status !== "submitted" || existingSubmission.prompt_sha256 !== digest || !videoId)) {
     throw new Error("CRAFTORIA scene " + index + " has an unresolved/invalid " + provider + " submission record; inspect the provider dashboard before clearing the submission ledger.");
