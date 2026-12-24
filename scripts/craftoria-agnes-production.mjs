@@ -83,8 +83,12 @@ async function generateOne(prompt, index, outputFile, _apiKey, ledger, ledgerPat
   const videoId = existingSubmission?.video_id || "";
   const model = provider === "bigmodel" ? "cogvideox-flash" : "agnes-video-2.5-flash";
   const providerSuffix = ". Vertical 9:16 realistic workshop macro; hands/tools only; no faces, text, logos or watermark.";
+  const maxBigModelPromptLength = 512 - providerSuffix.length;
+  const bigModelBasePrompt = prompt.length > maxBigModelPromptLength
+    ? prompt.slice(0, maxBigModelPromptLength).replace(/\s+\S*$/, "").trimEnd()
+    : prompt;
   const providerPrompt = provider === "bigmodel"
-    ? prompt.slice(0, Math.max(0, 512 - providerSuffix.length)).replace(/\s+\S*$/, "").trimEnd() + providerSuffix
+    ? bigModelBasePrompt + providerSuffix
     : prompt + ". Vertical 9:16 portrait composition, realistic documentary macro cinematography, authentic workshop, natural hands and tools only, no faces, no text, no logos, no watermark.";
   if (provider === "bigmodel" && providerPrompt.length > 512) throw new Error("BigModel CogVideoX-Flash prompt length exceeded the documented 512-character limit.");
 
