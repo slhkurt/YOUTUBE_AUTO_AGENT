@@ -64,7 +64,7 @@ test("CRAFTORIA Agnes runner validates generated vertical clips and records resu
 });
 test("CRAFTORIA Agnes workflow preserves diagnostics without depending on Kaggle",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
-  assert.match(workflow,/Preserve Agnes diagnostics and generated scene checkpoint/);
+  assert.match(workflow,/Preserve resumable Agnes scenes after a failed production run/);
   assert.match(workflow,/craftoria-agnes-diagnostics-/);
   assert.doesNotMatch(workflow,/KAGGLE_USERNAME|KAGGLE_KEY|kaggle kernels|kaggle datasets/i);
 });
@@ -176,6 +176,8 @@ test("CRAFTORIA Agnes production shares bounded queue retries and restores verif
   assert.match(workflow,/merge-multiple: true/);
   assert.match(workflow,/craftoria-agnes-diagnostics-/);
   assert.match(workflow,/scenes\//);
+  assert.match(workflow,/if: failure\(\)/);
+  assert.match(workflow,/craftoria_job\.json/);
 });
 test("CRAFTORIA smoke test uses the same bounded Agnes retry policy as production",()=>{
   const smoke=fs.readFileSync(new URL("../scripts/craftoria-agnes-smoke.mjs",import.meta.url),"utf8");
