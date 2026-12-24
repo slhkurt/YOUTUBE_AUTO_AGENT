@@ -130,9 +130,13 @@ async function generateOne(prompt, index, outputFile, apiKey, ledger, ledgerPath
   let result = null;
   while (Date.now() < deadline) {
     await sleep(12000);
-    result = await requestJson("https://apihub.agnes-ai.com/agnesapi?video_id=" + encodeURIComponent(videoId) + "&model_name=" + encodeURIComponent(MODEL), {
-      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" }
-    }, "Agnes video poll scene " + index);
+    try {
+      result = await requestJson("https://apihub.agnes-ai.com/agnesapi?video_id=" + encodeURIComponent(videoId) + "&model_name=" + encodeURIComponent(MODEL), {
+        headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" }
+      }, "Agnes video poll scene " + index);
+    } catch (error) {
+      throw new Error("Agnes video poll scene " + index + " failed while checking the existing video_id " + videoId + ": " + String(error?.message || error));
+    }
     const status = String(result?.status || result?.data?.status || "").toLowerCase();
     if (status === "completed" || status === "success" || status === "succeeded") break;
     if (status === "failed" || status === "error" || status === "cancelled") {
@@ -144,7 +148,12 @@ async function generateOne(prompt, index, outputFile, apiKey, ledger, ledgerPath
   }
   const videoUrl = result?.url || result?.data?.url || result?.video_url || result?.data?.video_url;
   if (!videoUrl) throw new Error("Agnes scene " + index + " did not complete with a downloadable URL. Existing video_id is preserved for safe continuation: " + JSON.stringify(result).slice(0, 1500));
-  const response = await fetch(videoUrl, { signal: AbortSignal.timeout(180000) });
+  let response;
+  try {
+    response = await fetch(videoUrl, { signal: AbortSignal.timeout(180000) });
+  } catch (error) {
+    throw new Error("Agnes scene " + index + " download network error for existing video_id " + videoId + ": " + String(error?.message || error));
+  }
   if (!response.ok) throw new Error("Agnes scene " + index + " download failed: HTTP " + response.status + ". Existing video_id is preserved for safe continuation.");
   await fs.writeFile(outputFile, Buffer.from(await response.arrayBuffer()));
   const stat = await fs.stat(outputFile);
