@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { requestAgnesJson } from "../lib/agnes-api.js";
 
 const key = process.env.AGNES_API_KEY;
 if (!key) throw new Error("AGNES_API_KEY is missing.");
@@ -8,10 +9,19 @@ const model = "agnes-video-2.5-flash";
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function json(url, options = {}) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(90000) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error("Agnes API HTTP " + response.status + ": " + JSON.stringify(data).slice(0, 1200));
-  return data;
+  return requestAgnesJson(url, options, {
+    label: "Agnes smoke test",
+    maxAttempts: 7,
+    baseDelayMs: 10000,
+    maxDelayMs: 120000,
+    maxElapsedMs: 8 * 60 * 1000,
+    timeoutMs: 90000,
+    retryNetworkErrors: String(options.method || "GET").toUpperCase() !== "POST",
+    onRetry: event => console.warn("Agnes smoke test geçici kapasite/ağ hatası; tekrar denenecek:", {
+      attempt: event.attempt, nextAttempt: event.nextAttempt,
+      delaySeconds: Math.ceil(event.delayMs / 1000), status: event.status, code: event.providerCode
+    })
+  });
 }
 function run(command, args) {
   return new Promise((resolve, reject) => {
