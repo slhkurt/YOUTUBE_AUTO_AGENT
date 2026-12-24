@@ -72,8 +72,8 @@ async function saveCheckpoint(file, scenes) {
 }
 
 async function generateOne(prompt, index, outputFile, _apiKey, ledger, ledgerPath, existingSubmission = null) {
-  const provider = existingSubmission?.provider || (existingSubmission ? "agnes" : (process.env.VIDEO_PROVIDER || "agnes"));
-  if (process.env.CRAFTORIA_FREE_ONLY === "true" && provider !== "agnes") throw new Error("CRAFTORIA_FREE_ONLY is enabled; saved alternate-provider tasks cannot be resumed.");
+  const provider = existingSubmission?.provider || "agnes";
+  if (process.env.CRAFTORIA_FREE_ONLY !== "true" || provider !== "agnes") throw new Error("CRAFTORIA_FREE_ONLY is mandatory; alternate-provider tasks cannot be resumed.");
   if (!["agnes", "bigmodel"].includes(provider)) throw new Error("Unsupported CRAFTORIA VIDEO_PROVIDER: " + provider);
   const providerKey = provider === "bigmodel" ? process.env.ZHIPU_API_KEY : process.env.AGNES_API_KEY;
   if (!providerKey) throw new Error(provider === "bigmodel"
@@ -201,13 +201,11 @@ const arg = name => { const i = process.argv.indexOf("--" + name); return i >= 0
 const jobPath = path.resolve(arg("job"));
 const outputDir = path.resolve(arg("output"));
 const audioPath = path.resolve(arg("audio"));
+if (process.env.CRAFTORIA_FREE_ONLY !== "true") throw new Error("CRAFTORIA_FREE_ONLY must be true; production is locked to free/default Agnes.");
 const selectedProvider = process.env.VIDEO_PROVIDER || "agnes";
-if (process.env.CRAFTORIA_FREE_ONLY === "true" && selectedProvider !== "agnes") throw new Error("CRAFTORIA_FREE_ONLY is enabled; alternate/paid providers are blocked.");
-if (!["agnes", "bigmodel"].includes(selectedProvider)) throw new Error("Unsupported VIDEO_PROVIDER.");
-const apiKey = selectedProvider === "bigmodel" ? process.env.ZHIPU_API_KEY : process.env.AGNES_API_KEY;
-if (!apiKey) throw new Error(selectedProvider === "bigmodel"
-  ? "ZHIPU_API_KEY secret is missing. Add the BigModel API key to GitHub Actions secrets."
-  : "AGNES_API_KEY secret is missing. Add the Agnes API key to GitHub Actions secrets.");
+if (selectedProvider !== "agnes") throw new Error("Unsupported VIDEO_PROVIDER; only free/default Agnes is allowed.");
+const apiKey = process.env.AGNES_API_KEY;
+if (!apiKey) throw new Error("AGNES_API_KEY secret is missing. Add the Agnes API key to GitHub Actions secrets.");
 if (!jobPath || !outputDir || !audioPath) throw new Error("Usage: node scripts/craftoria-agnes-production.mjs --job PATH --audio PATH --output DIR");
 const job = JSON.parse(await fs.readFile(jobPath, "utf8"));
 if (!Array.isArray(job.ai_scene_prompts) || job.ai_scene_prompts.length !== 48) throw new Error("CRAFTORIA requires exactly 48 scene prompts.");
