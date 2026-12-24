@@ -200,6 +200,8 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   assert.match(recovery,/resume_run_attempt/);
   assert.match(recovery,/actions\/workflows\/craftoria-production\.yml\/dispatches/);
   assert.match(recovery,/latest\.conclusion !== "failure"/);
+  assert.match(recovery,/\["schedule", "workflow_dispatch"\]\.includes\(run\.event\)/);
+  assert.match(recovery,/Ignore skipped push-triggered workflow runs/);
   assert.match(production,/resume_count/);
   assert.match(production,/resume_run_attempt/);
   assert.match(production,/craftoria-agnes-diagnostics-/);
