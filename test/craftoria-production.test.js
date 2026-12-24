@@ -210,10 +210,13 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
 test("CRAFTORIA public worker is blocked until the private YouTube test is approved",()=>{
   const worker=fs.readFileSync(new URL("../.github/workflows/cloud-runner.yml",import.meta.url),"utf8");
   const privateTest=fs.readFileSync(new URL("../.github/workflows/craftoria-test-upload.yml",import.meta.url),"utf8");
+  const privateUploadScript=fs.readFileSync(new URL("../scripts/craftoria-test-upload.mjs",import.meta.url),"utf8");
   assert.match(worker,/CRAFTORIA_PUBLIC_RELEASE_APPROVED: \$\{\{ vars\.CRAFTORIA_PUBLIC_RELEASE_APPROVED \}\}/);
   assert.match(worker,/process\.env\.CRAFTORIA_PUBLIC_RELEASE_APPROVED !== "true"/);
   assert.match(worker,/enabled=false\\npipeline_ready=false/);
   assert.match(worker,/özel YouTube test yüklemesi tamamlanıp/);
-  assert.match(privateTest,/privacyStatus:"private"/);
-  assert.match(privateTest,/processingStatus==="succeeded"/);
+  assert.match(privateTest,/workflow_dispatch/);
+  assert.match(privateTest,/source_run_id/);
+  assert.match(privateUploadScript,/privacyStatus:"private"/);
+  assert.match(privateUploadScript,/processingStatus==="succeeded"/);
 });
