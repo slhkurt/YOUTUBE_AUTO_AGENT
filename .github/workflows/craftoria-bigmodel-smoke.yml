@@ -1,0 +1,42 @@
+name: CRAFTORIA BigModel CogVideoX-Flash smoke test
+# Independent five-second provider check before selecting BigModel for production.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: craftoria-bigmodel-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Verify BigModel API key exists
+        run: |
+          test -n "$ZHIPU_API_KEY" || { echo "::error::Add ZHIPU_API_KEY to repository Actions secrets before running this test."; exit 1; }
+      - name: Generate and validate one 5-second vertical AI clip
+        run: node scripts/craftoria-bigmodel-smoke.mjs
+      - name: Save smoke-test result
+        uses: actions/upload-artifact@v4
+        with:
+          name: craftoria-bigmodel-smoke-${{ github.run_id }}
+          path: smoke-output/
+          retention-days: 7
+          if-no-files-found: error

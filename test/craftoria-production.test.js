@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-test("CRAFTORIA production uses Agnes AI directly and contains no Kaggle runtime dependency",()=>{
+test("CRAFTORIA production supports Agnes and BigModel directly and contains no Kaggle runtime dependency",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   const script=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
-  assert.match(workflow,/name: CRAFTORIA original AI production \(Agnes\)/);
+  assert.match(workflow,/name: CRAFTORIA original AI production \(Agnes \/ BigModel\)/);
   assert.match(workflow,/AGNES_API_KEY: \$\{\{ secrets\.AGNES_API_KEY \}\}/);
+  assert.match(workflow,/ZHIPU_API_KEY: \$\{\{ secrets\.ZHIPU_API_KEY \}\}/);
+  assert.match(workflow,/video_provider/);
   assert.match(workflow,/Generate 48 original vertical AI scenes with Agnes/);
   assert.match(workflow,/craftoria-ready-media-/);
   assert.match(script,/agnes-video-2\.5-flash/);
@@ -182,10 +184,10 @@ test("CRAFTORIA Agnes production shares bounded queue retries and restores verif
   assert.match(script,/status: "submitted"/);
   assert.match(script,/submission ledger could not be parsed/);
   assert.match(script,/ledger.version !== 1/);
-  assert.match(script,/Resuming existing Agnes task without creating a duplicate/);
+  assert.match(script,/Resuming existing .* task without creating a duplicate/);
   assert.match(script,/automatic resubmission is blocked/);
-  assert.match(script,/Ambiguous Agnes task linked to its existing video_id/);
-  assert.match(script,/User confirmed no Agnes task exists/);
+  assert.match(script,/Ambiguous provider task linked to its existing task ID/);
+  assert.match(script,/User confirmed no provider task exists/);
   assert.match(workflow,/resolved_scene_index/);
   assert.match(workflow,/resolved_video_id/);
   assert.match(workflow,/resolved_scene_index requires resolved_video_id/);
@@ -219,8 +221,9 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   const production=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   assert.match(recovery,/Resume failed Agnes production after transient provider queue errors/);
   assert.match(recovery,/video_queue_full/);
-  assert.ok(recovery.includes("Agnes video create scene .*HTTP 429"));
-  assert.ok(recovery.includes("Agnes video poll scene .*HTTP (408|425|429|500|502|503|504)|Agnes video poll scene .* (fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timeout)|Agnes scene .* (did not complete with a downloadable URL|download failed: HTTP (408|425|429|500|502|503|504)|download network error)"));
+  assert.match(recovery,/video_provider: process\.env\.CRAFTORIA_VIDEO_PROVIDER \|\| detectedProvider/);
+  assert.ok(recovery.includes("(?:Agnes|BigModel) video create scene .*HTTP (408|425|429|500|502|503|504)"));
+  assert.ok(recovery.includes("(?:Agnes|BigModel) video poll scene .*HTTP (408|425|429|500|502|503|504)|(?:Agnes|BigModel) video poll scene .* (fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timeout)|(?:Agnes|BigModel) scene .* (did not complete with a downloadable URL|download failed: HTTP (408|425|429|500|502|503|504)|download network error)"));
   assert.match(recovery,/resumeCount >= 2/);
   assert.match(recovery,/resume_run_id/);
   assert.match(recovery,/resume_run_attempt/);
@@ -245,4 +248,23 @@ test("CRAFTORIA public worker is blocked until the private YouTube test is appro
   assert.match(privateTest,/source_run_id/);
   assert.match(privateUploadScript,/privacyStatus:"private"/);
   assert.match(privateUploadScript,/processingStatus==="succeeded"/);
+});
+
+test("CRAFTORIA BigModel provider has a manual smoke workflow and uses the documented async API",()=>{
+  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-bigmodel-smoke.yml",import.meta.url),"utf8");
+  const script=fs.readFileSync(new URL("../scripts/craftoria-bigmodel-smoke.mjs",import.meta.url),"utf8");
+  const production=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
+  assert.match(workflow,/workflow_dispatch/);
+  assert.match(workflow,/ZHIPU_API_KEY/);
+  assert.match(script,/cogvideox-flash/);
+  assert.match(script,/videos\/generations/);
+  assert.match(script,/async-result/);
+  assert.match(script,/video_result\?\.\[0\]\?\.url/);
+  assert.match(production,/https:\/\/open\.bigmodel\.cn\/api\/paas\/v4\/videos\/generations/);
+  assert.match(production,/https:\/\/open\.bigmodel\.cn\/api\/paas\/v4\/async-result/);
+  assert.match(production,/provider, video_id/);
+  assert.match(production,/selectedProvider/);
+  assert.ok(production.includes('existingSubmission ? "agnes"'));
+  const productionWorkflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.ok(productionWorkflow.includes("vars.CRAFTORIA_VIDEO_PROVIDER"));
 });
