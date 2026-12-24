@@ -173,6 +173,9 @@ test("CRAFTORIA Agnes production shares bounded queue retries and restores verif
   assert.match(script,/saveCheckpoint/);
   assert.match(script,/version: 2/);
   assert.ok(workflow.includes("checkpoint.version !== 2"));
+  assert.match(workflow,/job\\.package_run_id/);
+  assert.match(workflow,/job\\.package_run_attempt/);
+  assert.match(workflow,/checkpoint.completed/);
   assert.match(script,/Restored verified AI scene/);
   assert.ok(script.includes("submission-ledger.json"));
   assert.match(script,/status: "unknown"/);
