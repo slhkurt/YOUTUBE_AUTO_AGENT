@@ -175,6 +175,8 @@ test("CRAFTORIA Agnes production shares bounded queue retries and restores verif
   assert.ok(script.includes("submission-ledger.json"));
   assert.match(script,/status: "unknown"/);
   assert.match(script,/status: "submitted"/);
+  assert.match(script,/submission ledger could not be parsed/);
+  assert.match(script,/ledger.version !== 1/);
   assert.match(script,/Resuming existing Agnes task without creating a duplicate/);
   assert.match(script,/automatic resubmission is blocked/);
   assert.match(script,/Ambiguous Agnes task linked to its existing video_id/);
