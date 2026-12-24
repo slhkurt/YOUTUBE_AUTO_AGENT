@@ -1,4 +1,5 @@
 name: CRAFTORIA original AI production (Agnes)
+run-name: CRAFTORIA Agnes production - resume ${{ inputs.resume_count || 0 }}
 # Cloud production: Agnes AI 2.5 Flash generates 48 native 5-second vertical clips.
 
 on:
@@ -23,6 +24,16 @@ on:
         required: false
         type: string
         default: ""
+      resume_run_attempt:
+        description: "Attempt number of the failed source run (normally 1)"
+        required: false
+        type: number
+        default: 1
+      resume_count:
+        description: "Automatic continuation count (maximum 2)"
+        required: false
+        type: number
+        default: 0
 
 permissions:
   contents: read
@@ -43,6 +54,7 @@ jobs:
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
       TOPIC: ${{ inputs.topic || '' }}
+      RESUME_COUNT: ${{ inputs.resume_count || 0 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -65,6 +77,17 @@ jobs:
           test -n "$AGNES_API_KEY" || { echo "::error::AGNES_API_KEY is missing. Create a free Agnes API key and add it to GitHub Actions secrets."; exit 1; }
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET secret is missing"; exit 1; }
           echo "Agnes API key is present; production runs through the hosted video API without notebook GPU allocation."
+
+      - name: Validate bounded resume inputs
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          RESUME_RUN_ATTEMPT: ${{ inputs.resume_run_attempt || 1 }}
+          RESUME_COUNT: ${{ inputs.resume_count || 0 }}
+        run: |
+          [[ -z "$RESUME_RUN_ID" || "$RESUME_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::resume_run_id must be numeric"; exit 1; }
+          [[ "$RESUME_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || { echo "::error::resume_run_attempt must be a positive integer"; exit 1; }
+          [[ "$RESUME_COUNT" =~ ^[0-2]$ ]] || { echo "::error::resume_count must be between 0 and 2"; exit 1; }
 
       - name: Select a fresh daily CRAFTORIA workshop topic
         if: github.event_name == 'schedule'
@@ -90,7 +113,7 @@ jobs:
         if: inputs.resume_run_id != ''
         uses: actions/download-artifact@v4
         with:
-          pattern: craftoria-agnes-diagnostics-${{ inputs.resume_run_id }}-*
+          pattern: craftoria-agnes-diagnostics-${{ inputs.resume_run_id }}-${{ inputs.resume_run_attempt || 1 }}-resume-*
           run-id: ${{ inputs.resume_run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/craftoria-agnes-scenes
@@ -112,6 +135,7 @@ jobs:
           }
           job.package_run_id = String(process.env.GITHUB_RUN_ID);
           job.package_run_attempt = Number(process.env.GITHUB_RUN_ATTEMPT || 1);
+          job.resume_count = Number(process.env.RESUME_COUNT || 0);
           await fs.mkdir(process.env.RUNNER_TEMP + "/craftoria-agnes-input", { recursive: true });
           await fs.writeFile(process.env.RUNNER_TEMP + "/craftoria-agnes-input/craftoria_job.json", JSON.stringify(job, null, 2));
           console.log("Original CRAFTORIA brief restored. Verified scenes will be checksum-checked before reuse.");
@@ -147,7 +171,7 @@ jobs:
             throw new Error("A verified CC0 workshop audio asset is required");
           }
           const root = process.env.RUNNER_TEMP + "/craftoria-agnes-input";
-          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, package_run_id: process.env.GITHUB_RUN_ID, package_run_attempt: process.env.GITHUB_RUN_ATTEMPT, audio: data.audio }, null, 2));
+          await fs.writeFile(root + "/craftoria_job.json", JSON.stringify({ ...data.script, package_run_id: process.env.GITHUB_RUN_ID, package_run_attempt: process.env.GITHUB_RUN_ATTEMPT, resume_count: Number(process.env.RESUME_COUNT || 0), audio: data.audio }, null, 2));
           console.log("Brief ready:", data.script.title, "| 48 AI prompts | 4 Shorts");
           NODE
 
@@ -204,7 +228,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: craftoria-agnes-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          name: craftoria-agnes-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-resume-${{ inputs.resume_count || 0 }}
           path: |
             ${{ runner.temp }}/craftoria-agnes-scenes/craftoria_job.json
             ${{ runner.temp }}/craftoria-agnes-scenes/scene-checkpoint.json
