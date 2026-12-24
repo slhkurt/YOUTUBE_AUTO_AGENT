@@ -1,6 +1,6 @@
-name: CRAFTORIA original AI production (Agnes)
-run-name: CRAFTORIA Agnes production - resume ${{ inputs.resume_count || 0 }}
-# Cloud production: Agnes AI 2.5 Flash generates 48 native 5-second vertical clips.
+name: CRAFTORIA original AI production (Agnes / BigModel)
+run-name: CRAFTORIA ${{ inputs.video_provider || 'agnes' }} production - resume ${{ inputs.resume_count || 0 }}
+# Cloud production: Agnes or BigModel CogVideoX-Flash generates 48 native 5-second vertical clips.
 
 on:
   schedule:
@@ -14,6 +14,14 @@ on:
       - lib/craftoria-render.js
   workflow_dispatch:
     inputs:
+      video_provider:
+        description: "Video generation provider (BigModel requires ZHIPU_API_KEY secret)"
+        required: true
+        type: choice
+        options:
+          - agnes
+          - bigmodel
+        default: agnes
       topic:
         description: "CRAFTORIA workshop project topic"
         required: false
@@ -66,6 +74,8 @@ jobs:
     env:
       AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
       AGNES_BASE_URL: https://apihub.agnes-ai.com/v1
+      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+      VIDEO_PROVIDER: ${{ inputs.video_provider || 'agnes' }}
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
       TOPIC: ${{ inputs.topic || '' }}
@@ -90,11 +100,16 @@ jobs:
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
 
-      - name: Validate free Agnes API and automation credentials
+      - name: Validate selected video provider and automation credentials
         run: |
-          test -n "$AGNES_API_KEY" || { echo "::error::AGNES_API_KEY is missing. Create a free Agnes API key and add it to GitHub Actions secrets."; exit 1; }
+          if [[ "$VIDEO_PROVIDER" == "bigmodel" ]]; then
+            test -n "$ZHIPU_API_KEY" || { echo "::error::ZHIPU_API_KEY is missing. Add the BigModel API key to GitHub Actions secrets."; exit 1; }
+            echo "BigModel CogVideoX-Flash selected; generation uses the free model endpoint subject to account limits."
+          else
+            test -n "$AGNES_API_KEY" || { echo "::error::AGNES_API_KEY is missing. Add the Agnes API key to GitHub Actions secrets."; exit 1; }
+            echo "Agnes Video 2.5 Flash selected; generation uses the hosted video API."
+          fi
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET secret is missing"; exit 1; }
-          echo "Agnes API key is present; production runs through the hosted video API without notebook GPU allocation."
 
       - name: Validate bounded resume inputs
         if: github.event_name == 'workflow_dispatch'
