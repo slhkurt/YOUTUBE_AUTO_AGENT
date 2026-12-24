@@ -260,6 +260,7 @@ jobs:
           path: |
             ${{ runner.temp }}/craftoria-agnes-scenes/craftoria_job.json
             ${{ runner.temp }}/craftoria-agnes-scenes/scene-checkpoint.json
+            ${{ runner.temp }}/craftoria-agnes-scenes/submission-ledger.json
             ${{ runner.temp }}/craftoria-agnes-scenes/scenes/
           retention-days: 7
           if-no-files-found: ignore
