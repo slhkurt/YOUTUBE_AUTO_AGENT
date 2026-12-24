@@ -191,6 +191,33 @@ const savedCheckpoint = await fs.readFile(checkpointPath, "utf8").then(JSON.pars
 const savedScenes = Array.isArray(savedCheckpoint?.scenes) ? savedCheckpoint.scenes : [];
 const ledger = await fs.readFile(submissionLedgerPath, "utf8").then(JSON.parse).catch(() => ({ version: 1, scenes: {} }));
 if (!ledger.scenes || typeof ledger.scenes !== "object" || Array.isArray(ledger.scenes)) throw new Error("CRAFTORIA submission ledger is invalid; refusing unsafe scene resubmission.");
+const unresolved = Object.entries(ledger.scenes).filter(([, entry]) => entry?.status === "unknown" || entry?.status === "submitting");
+const resolvedSceneIndex = String(process.env.RESOLVED_SCENE_INDEX || "");
+const resolvedVideoId = String(process.env.RESOLVED_VIDEO_ID || "");
+const confirmNoTaskExists = process.env.CONFIRM_AMBIGUOUS_SUBMISSION_RETRY === "true";
+if (unresolved.length) {
+  if (resolvedVideoId) {
+    if (unresolved.length !== 1 || unresolved[0][0] !== resolvedSceneIndex || !/^[A-Za-z0-9_-]{6,256}$/.test(resolvedVideoId)) {
+      throw new Error("Manual Agnes resolution must identify the single unresolved scene and its existing video_id.");
+    }
+    ledger.scenes[resolvedSceneIndex] = {
+      ...ledger.scenes[resolvedSceneIndex],
+      status: "submitted",
+      video_id: resolvedVideoId,
+      manually_resolved_at: new Date().toISOString()
+    };
+    console.log("Ambiguous Agnes task linked to its existing video_id; continuing without a new generation request:", resolvedSceneIndex);
+  } else if (confirmNoTaskExists) {
+    if (unresolved.length !== 1) throw new Error("Manual retry confirmation only supports one unresolved Agnes scene at a time.");
+    delete ledger.scenes[unresolved[0][0]];
+    console.warn("User confirmed no Agnes task exists for unresolved scene; a new generation submission is now permitted:", unresolved[0][0]);
+  } else {
+    throw new Error("Ambiguous Agnes task outcome requires manual resolution: provide the existing scene/video_id or confirm that the Agnes dashboard contains no task.");
+  }
+} else if (resolvedVideoId || resolvedSceneIndex || confirmNoTaskExists) {
+  throw new Error("Manual ambiguous-task resolution inputs were supplied, but the restored checkpoint has no unresolved Agnes submission.");
+}
+await saveSubmissionLedger(submissionLedgerPath, ledger);
 const scenes = [];
 for (let i = 0; i < job.ai_scene_prompts.length; i++) {
   const prompt = String(job.ai_scene_prompts[i] || "").trim();
