@@ -213,7 +213,7 @@ test("CRAFTORIA public worker is blocked until the private YouTube test is appro
   assert.match(worker,/CRAFTORIA_PUBLIC_RELEASE_APPROVED: \$\{\{ vars\.CRAFTORIA_PUBLIC_RELEASE_APPROVED \}\}/);
   assert.match(worker,/process\.env\.CRAFTORIA_PUBLIC_RELEASE_APPROVED !== "true"/);
   assert.match(worker,/enabled=false\\npipeline_ready=false/);
-  assert.match(worker,/private YouTube test upload/);
+  assert.match(worker,/özel YouTube test yüklemesi tamamlanıp/);
   assert.match(privateTest,/privacyStatus:"private"/);
   assert.match(privateTest,/processingStatus==="succeeded"/);
 });
