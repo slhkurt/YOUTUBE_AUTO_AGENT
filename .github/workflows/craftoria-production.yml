@@ -14,14 +14,6 @@ on:
       - lib/craftoria-render.js
   workflow_dispatch:
     inputs:
-      video_provider:
-        description: "Video generation provider (BigModel requires ZHIPU_API_KEY secret)"
-        required: true
-        type: choice
-        options:
-          - agnes
-          - bigmodel
-        default: agnes
       topic:
         description: "CRAFTORIA workshop project topic"
         required: false
@@ -74,8 +66,8 @@ jobs:
     env:
       AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
       AGNES_BASE_URL: https://apihub.agnes-ai.com/v1
-      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
-      VIDEO_PROVIDER: ${{ inputs.video_provider || vars.CRAFTORIA_VIDEO_PROVIDER || 'agnes' }}
+      VIDEO_PROVIDER: agnes
+      CRAFTORIA_FREE_ONLY: 'true'
       AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
       APP_BASE_URL: https://youtube-auto-agent.vercel.app
       TOPIC: ${{ inputs.topic || '' }}
@@ -100,16 +92,12 @@ jobs:
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
 
-      - name: Validate selected video provider and automation credentials
+      - name: Validate free-only Agnes provider and automation credentials
         run: |
-          if [[ "$VIDEO_PROVIDER" == "bigmodel" ]]; then
-            test -n "$ZHIPU_API_KEY" || { echo "::error::ZHIPU_API_KEY is missing. Add the BigModel API key to GitHub Actions secrets."; exit 1; }
-            echo "BigModel CogVideoX-Flash selected; generation uses the free model endpoint subject to account limits."
-          else
-            test -n "$AGNES_API_KEY" || { echo "::error::AGNES_API_KEY is missing. Add the Agnes API key to GitHub Actions secrets."; exit 1; }
-            echo "Agnes Video 2.5 Flash selected; generation uses the hosted video API."
-          fi
+          [[ "$VIDEO_PROVIDER" == "agnes" && "$CRAFTORIA_FREE_ONLY" == "true" ]] || { echo "::error::Only free/default Agnes access is allowed; alternate providers are disabled."; exit 1; }
+          test -n "$AGNES_API_KEY" || { echo "::error::AGNES_API_KEY is missing. Configure free/default Agnes access."; exit 1; }
           test -n "$AUTOMATION_SECRET" || { echo "::error::AUTOMATION_SECRET secret is missing"; exit 1; }
+          echo "Free-only Agnes route selected. No paid fallback is enabled."
 
       - name: Validate bounded resume inputs
         if: github.event_name == 'workflow_dispatch'
