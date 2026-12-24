@@ -72,7 +72,7 @@ async function saveCheckpoint(file, scenes) {
 }
 
 async function generateOne(prompt, index, outputFile, _apiKey, ledger, ledgerPath, existingSubmission = null) {
-  const provider = existingSubmission?.provider || process.env.VIDEO_PROVIDER || "agnes";
+  const provider = existingSubmission?.provider || (existingSubmission ? "agnes" : (process.env.VIDEO_PROVIDER || "agnes"));
   if (!["agnes", "bigmodel"].includes(provider)) throw new Error("Unsupported CRAFTORIA VIDEO_PROVIDER: " + provider);
   const providerKey = provider === "bigmodel" ? process.env.ZHIPU_API_KEY : process.env.AGNES_API_KEY;
   if (!providerKey) throw new Error(provider === "bigmodel"
@@ -242,7 +242,7 @@ if (unresolved.length) {
       ...ledger.scenes[resolvedSceneIndex],
       status: "submitted",
       video_id: resolvedVideoId,
-      provider: selectedProvider,
+      provider: ledger.scenes[resolvedSceneIndex]?.provider || "agnes",
       manually_resolved_at: new Date().toISOString()
     };
     console.log("Ambiguous provider task linked to its existing task ID; continuing without a new generation request:", resolvedSceneIndex);
