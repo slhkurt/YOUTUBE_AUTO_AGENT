@@ -4,7 +4,7 @@ Bu liste kaynak kod entegrasyonu ile canlı servis doğrulamasını birbirinden 
 
 ## Kaynak kod ve CI
 
-- [x] Agnes API için ortak ve sınırlı retry politikası eklendi.
+- [x] Agnes ücretsiz/varsayılan erişimi için ortak ve sınırlı retry politikası eklendi. Üretim workflow'u ücretsiz erişim yoluna kilitlendi.
 - [x] Başarılı AI sahneleri SHA-256, süre ve 9:16 kontrolleriyle checkpoint'e kaydediliyor.
 - [x] Başarısız üretimden sonra sahne checkpoint'i artifact üzerinden geri yüklenebiliyor.
 - [x] Agnes kuyruk/ağ hataları için en fazla iki otomatik devam denemesi eklendi.
@@ -60,6 +60,6 @@ Vercel → Project Settings → Environment Variables bölümünde Production he
 - Özel test doğrulanmadan herkese açık YouTube yüklemesi yapılmaz.
 - Başarısız veya eksik üretim paketinde dünkü medya kullanılmaz.
 - Agnes'in ücretsiz kotası sınırsız değildir; günlük 48 sahnelik üretim öncesi güncel hesap kotası kontrol edilmelidir.
-- Hiçbir ücretli sağlayıcı varsayılan olarak etkinleştirilmez.
+- Ücretli/alternatif video sağlayıcıları üretim workflow'unda seçilemez ve otomatik fallback yoktur.
 - CI başarısı, video üretimi, YouTube yüklemesi, YouTube işleme veya public yayın başarısı anlamına gelmez.
 

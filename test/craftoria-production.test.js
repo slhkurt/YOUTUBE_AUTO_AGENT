@@ -2,15 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-test("CRAFTORIA production supports Agnes and BigModel directly and contains no Kaggle runtime dependency",()=>{
+test("CRAFTORIA production is locked to the free/default Agnes route",()=>{
   const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
   const script=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
-  assert.match(workflow,/name: CRAFTORIA original AI production \(Agnes \/ BigModel\)/);
+  assert.match(workflow,/name: CRAFTORIA original AI production \(free Agnes tier only\)/);
   assert.match(workflow,/AGNES_API_KEY: \$\{\{ secrets\.AGNES_API_KEY \}\}/);
-  assert.match(workflow,/ZHIPU_API_KEY: \$\{\{ secrets\.ZHIPU_API_KEY \}\}/);
-  assert.match(workflow,/video_provider/);
+  assert.doesNotMatch(workflow,/ZHIPU_API_KEY|video_provider:/);
+  assert.match(workflow,/VIDEO_PROVIDER: agnes/);
+  assert.match(workflow,/CRAFTORIA_FREE_ONLY: 'true'/);
+  assert.match(workflow,/Only free\/default Agnes access is allowed/);
   assert.match(workflow,/Generate 48 original vertical AI scenes with Agnes/);
   assert.match(workflow,/craftoria-ready-media-/);
+  assert.match(script,/CRAFTORIA_FREE_ONLY/);
+  assert.match(script,/alternate\/paid providers are blocked/);
   assert.match(script,/agnes-video-2\.5-flash/);
   assert.match(script,/seconds: "5"/);
   assert.match(script,/aspect_ratio: "9:16"/);
@@ -250,21 +254,3 @@ test("CRAFTORIA public worker is blocked until the private YouTube test is appro
   assert.match(privateUploadScript,/processingStatus==="succeeded"/);
 });
 
-test("CRAFTORIA BigModel provider has a manual smoke workflow and uses the documented async API",()=>{
-  const workflow=fs.readFileSync(new URL("../.github/workflows/craftoria-bigmodel-smoke.yml",import.meta.url),"utf8");
-  const script=fs.readFileSync(new URL("../scripts/craftoria-bigmodel-smoke.mjs",import.meta.url),"utf8");
-  const production=fs.readFileSync(new URL("../scripts/craftoria-agnes-production.mjs",import.meta.url),"utf8");
-  assert.match(workflow,/workflow_dispatch/);
-  assert.match(workflow,/ZHIPU_API_KEY/);
-  assert.match(script,/cogvideox-flash/);
-  assert.match(script,/videos\/generations/);
-  assert.match(script,/async-result/);
-  assert.match(script,/video_result\?\.\[0\]\?\.url/);
-  assert.match(production,/https:\/\/open\.bigmodel\.cn\/api\/paas\/v4\/videos\/generations/);
-  assert.match(production,/https:\/\/open\.bigmodel\.cn\/api\/paas\/v4\/async-result/);
-  assert.match(production,/provider, video_id/);
-  assert.match(production,/selectedProvider/);
-  assert.ok(production.includes('existingSubmission ? "agnes"'));
-  const productionWorkflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
-  assert.ok(productionWorkflow.includes("vars.CRAFTORIA_VIDEO_PROVIDER"));
-});
