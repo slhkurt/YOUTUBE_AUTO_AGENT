@@ -263,4 +263,7 @@ test("CRAFTORIA BigModel provider has a manual smoke workflow and uses the docum
   assert.match(production,/https:\/\/open\.bigmodel\.cn\/api\/paas\/v4\/async-result/);
   assert.match(production,/provider, video_id/);
   assert.match(production,/selectedProvider/);
+  assert.match(production,/existingSubmission \\? "agnes"/);
+  const productionWorkflow=fs.readFileSync(new URL("../.github/workflows/craftoria-production.yml",import.meta.url),"utf8");
+  assert.match(productionWorkflow,/vars\\.CRAFTORIA_VIDEO_PROVIDER/);
 });
