@@ -101,7 +101,7 @@ async function generateOne(prompt, index, outputFile, apiKey, ledger, ledgerPath
       }, "Agnes video create scene " + index);
     } catch (error) {
       const message = String(error?.message || error);
-      if (/video_queue_full|HTTP 429\\b/i.test(message)) {
+      if (/video_queue_full|HTTP 429/i.test(message)) {
         delete ledger.scenes[key];
         console.warn("Agnes rejected scene submission due to queue/rate limit; safe to retry after cooldown:", index);
       } else {
