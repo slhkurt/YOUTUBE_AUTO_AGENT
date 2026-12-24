@@ -1,6 +1,6 @@
-name: CRAFTORIA original AI production (Agnes / BigModel)
-run-name: CRAFTORIA ${{ inputs.video_provider || 'agnes' }} production - resume ${{ inputs.resume_count || 0 }}
-# Cloud production: Agnes or BigModel CogVideoX-Flash generates 48 native 5-second vertical clips.
+name: CRAFTORIA original AI production (free Agnes tier only)
+run-name: CRAFTORIA free Agnes production - resume ${{ inputs.resume_count || 0 }}
+# Zero-budget production: Agnes free/default access only; no paid-provider fallback.
 
 on:
   schedule:
