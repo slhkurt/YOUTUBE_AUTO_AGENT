@@ -231,22 +231,22 @@ const confirmNoTaskExists = process.env.CONFIRM_AMBIGUOUS_SUBMISSION_RETRY === "
 if (unresolved.length) {
   if (resolvedVideoId) {
     if (unresolved.length !== 1 || unresolved[0][0] !== resolvedSceneIndex || !/^[A-Za-z0-9_-]{6,256}$/.test(resolvedVideoId)) {
-      throw new Error("Manual Agnes resolution must identify the single unresolved scene and its existing video_id.");
+      throw new Error("Manual provider resolution must identify the single unresolved scene and its existing task ID.");
     }
     ledger.scenes[resolvedSceneIndex] = {
       ...ledger.scenes[resolvedSceneIndex],
       status: "submitted",
       video_id: resolvedVideoId,
-      provider: "agnes",
+      provider: selectedProvider,
       manually_resolved_at: new Date().toISOString()
     };
-    console.log("Ambiguous Agnes task linked to its existing video_id; continuing without a new generation request:", resolvedSceneIndex);
+    console.log("Ambiguous provider task linked to its existing task ID; continuing without a new generation request:", resolvedSceneIndex);
   } else if (confirmNoTaskExists) {
     if (unresolved.length !== 1) throw new Error("Manual retry confirmation only supports one unresolved Agnes scene at a time.");
     delete ledger.scenes[unresolved[0][0]];
     console.warn("User confirmed no Agnes task exists for unresolved scene; a new generation submission is now permitted:", unresolved[0][0]);
   } else {
-    throw new Error("Ambiguous Agnes task outcome requires manual resolution: provide the existing scene/video_id or confirm that the Agnes dashboard contains no task.");
+    throw new Error("Ambiguous provider task outcome requires manual resolution: provide the existing scene/video_id or confirm that the Agnes dashboard contains no task.");
   }
 } else if (resolvedVideoId || resolvedSceneIndex || confirmNoTaskExists) {
   throw new Error("Manual ambiguous-task resolution inputs were supplied, but the restored checkpoint has no unresolved Agnes submission.");
@@ -268,9 +268,9 @@ for (let i = 0; i < job.ai_scene_prompts.length; i++) {
   const pending = ledger.scenes[key];
   if (pending && pending.prompt_sha256 !== promptHash(prompt)) throw new Error("CRAFTORIA scene " + (i + 1) + " submission ledger belongs to a different prompt; manual review required.");
   if (pending && (pending.status === "unknown" || pending.status === "submitting")) {
-    throw new Error("CRAFTORIA scene " + (i + 1) + " has an ambiguous Agnes submission outcome. Check the Agnes task dashboard before clearing submission-ledger.json; automatic resubmission is blocked to prevent duplicate quota usage.");
+    throw new Error("CRAFTORIA scene " + (i + 1) + " has an ambiguous provider submission outcome. Check the selected provider task dashboard before clearing submission-ledger.json; automatic resubmission is blocked to prevent duplicate quota usage.");
   }
-  if (pending && (pending.status !== "submitted" || !pending.video_id)) throw new Error("CRAFTORIA scene " + (i + 1) + " has an invalid Agnes submission ledger entry.");
+  if (pending && (pending.status !== "submitted" || !pending.video_id)) throw new Error("CRAFTORIA scene " + (i + 1) + " has an invalid provider submission ledger entry.");
 }
 await saveCheckpoint(checkpointPath, scenes);
 await saveSubmissionLedger(submissionLedgerPath, ledger);
