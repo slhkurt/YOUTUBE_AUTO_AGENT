@@ -206,7 +206,7 @@ test("CRAFTORIA watchdog automatically resumes only transient Agnes failures wit
   assert.match(recovery,/Resume failed Agnes production after transient provider queue errors/);
   assert.match(recovery,/video_queue_full/);
   assert.ok(recovery.includes("Agnes video create scene .*HTTP 429"));
-  assert.ok(recovery.includes("Agnes video poll scene .*HTTP (408|425|429|500|502|503|504)"));
+  assert.ok(recovery.includes("Agnes video poll scene .*HTTP (408|425|429|500|502|503|504)|Agnes video poll scene .* (fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timeout)|Agnes scene .* (did not complete with a downloadable URL|download failed: HTTP (408|425|429|500|502|503|504)|download network error)"));
   assert.match(recovery,/resumeCount >= 2/);
   assert.match(recovery,/resume_run_id/);
   assert.match(recovery,/resume_run_attempt/);
