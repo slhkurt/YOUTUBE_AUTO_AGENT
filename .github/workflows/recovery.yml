@@ -217,7 +217,7 @@ jobs:
           const countMatch = artifact?.name.match(/-resume-(\d+)$/);
           if (!artifact || !countMatch) { console.log("No compatible resumable Agnes artifact exists for the latest failed run."); process.exit(0); }
           const resumeCount = Number(countMatch[1]);
-          if (resumeCount >= 2) { console.log("CRAFTORIA automatic continuation limit reached (2); manual review required."); process.exit(0); }
+          if (resumeCount >= 20) { console.log("CRAFTORIA automatic continuation limit reached (20); manual review required."); process.exit(0); }
           const jobsResponse = await fetch(base + "/actions/runs/" + latest.id + "/jobs?per_page=50", { headers });
           if (!jobsResponse.ok) throw new Error("Agnes production jobs could not be inspected: HTTP " + jobsResponse.status);
           const { jobs = [] } = await jobsResponse.json();
