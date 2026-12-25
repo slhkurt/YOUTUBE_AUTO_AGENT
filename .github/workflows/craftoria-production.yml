@@ -111,7 +111,7 @@ jobs:
         run: |
           [[ -z "$RESUME_RUN_ID" || "$RESUME_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::resume_run_id must be numeric"; exit 1; }
           [[ "$RESUME_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || { echo "::error::resume_run_attempt must be a positive integer"; exit 1; }
-          [[ "$RESUME_COUNT" =~ ^[0-2]$ ]] || { echo "::error::resume_count must be between 0 and 2"; exit 1; }
+          [[ "$RESUME_COUNT" =~ ^[0-2]$ ]] || { echo "::error::resume_count must be between 0 and 20"; exit 1; }
           [[ -z "$RESOLVED_SCENE_INDEX" || ( "$RESOLVED_SCENE_INDEX" =~ ^[1-9][0-9]*$ && "$RESOLVED_SCENE_INDEX" -le 48 ) ]] || { echo "::error::resolved_scene_index must be between 1 and 48"; exit 1; }
           [[ -z "$RESOLVED_VIDEO_ID" || ( -n "$RESOLVED_SCENE_INDEX" && "$RESOLVED_VIDEO_ID" =~ ^[A-Za-z0-9_-]{6,256}$ ) ]] || { echo "::error::resolved_video_id requires a valid scene index and video id"; exit 1; }
           [[ -z "$RESOLVED_SCENE_INDEX" || -n "$RESOLVED_VIDEO_ID" ]] || { echo "::error::resolved_scene_index requires resolved_video_id"; exit 1; }
